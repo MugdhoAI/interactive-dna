@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Design mockup: proposed DNA renderer</title>
+<title>Design mockup: WebGL DNA renderer</title>
 <style>
     html, body {
         margin: 0;
@@ -36,6 +36,7 @@
         letter-spacing: 2px;
         text-transform: uppercase;
         pointer-events: none;
+        z-index: 5;
     }
 
     #caption strong {
@@ -44,307 +45,327 @@
         font-size: 13px;
         margin-bottom: 6px;
     }
+
+    #fallback {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 14px;
+        letter-spacing: 1px;
+        text-align: center;
+        padding: 0 24px;
+    }
 </style>
 </head>
 <body>
-<canvas id="scene"></canvas>
+<div id="fallback">WebGL could not start on this device, so the mockup cannot render here.</div>
 <div id="caption">
     <strong>Design mockup for your approval</strong>
-    Proposed renderer: glossy spheres, ribbon strands, depth background. Drag to rotate. This is not the app yet.
+    WebGL renderer: filament bundle strands, real shaded spheres, bloom glow. Drag to rotate. This is not the app yet.
 </div>
-<script>
-    const canvas = document.getElementById("scene");
-    const ctx = canvas.getContext("2d");
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+}
+</script>
+<script type="module">
+    import * as THREE from "three";
+    import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+    import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+    import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+    import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
     const COUNT = 35;
-    const RADIUS = 92;
+    const RADIUS = 90;
     const SPACING = 27;
     const TWIST = 0.24;
-    const DEPTH = 800;
+    const HEIGHT = COUNT * SPACING;
 
-    let width = 0;
-    let height = 0;
-    let spin = 0;
-    let rotX = 0.42;
-    let rotY = 0;
-    let dragX = null;
-    let dragY = null;
+    let renderer;
+    try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    } catch (error) {
+        document.getElementById("fallback").style.display = "flex";
+        throw error;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    function makeBackgroundTexture() {
+        const size = 1024;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const g = c.getContext("2d");
+        g.fillStyle = "#020507";
+        g.fillRect(0, 0, size, size);
+        const glow = g.createRadialGradient(size / 2, size * 0.46, 40, size / 2, size * 0.46, size * 0.62);
+        glow.addColorStop(0, "rgba(0, 190, 220, 0.20)");
+        glow.addColorStop(0.55, "rgba(90, 40, 180, 0.09)");
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        g.fillStyle = glow;
+        g.fillRect(0, 0, size, size);
+        for (let i = 0; i < 46; i += 1) {
+            const x = Math.random() * size;
+            const y = Math.random() * size;
+            const r = 8 + Math.random() * 42;
+            const hue = 185 + Math.random() * 95;
+            const orb = g.createRadialGradient(x, y, 0, x, y, r);
+            orb.addColorStop(0, "hsla(" + hue + ", 100%, 65%, " + (0.02 + Math.random() * 0.04) + ")");
+            orb.addColorStop(1, "hsla(" + hue + ", 100%, 65%, 0)");
+            g.fillStyle = orb;
+            g.beginPath();
+            g.arc(x, y, r, 0, Math.PI * 2);
+            g.fill();
+        }
+        const texture = new THREE.CanvasTexture(c);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        return texture;
+    }
+    scene.background = makeBackgroundTexture();
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 1, 6000);
+
+    function fitCamera() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        const fitHeight = (HEIGHT * 0.62) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const fitWidth = 210 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+        camera.position.set(0, 0, Math.max(fitHeight, fitWidth));
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const cyanLight = new THREE.PointLight(0x00c8e0, 30000, 0, 1.6);
+    cyanLight.position.set(-320, 260, 420);
+    scene.add(cyanLight);
+    const violetLight = new THREE.PointLight(0x9a3aff, 30000, 0, 1.6);
+    violetLight.position.set(340, -220, 380);
+    scene.add(violetLight);
+    scene.add(new THREE.AmbientLight(0x223344, 1.2));
+
+    const tiltGroup = new THREE.Group();
+    tiltGroup.rotation.x = 0.42;
+    scene.add(tiltGroup);
+    const helix = new THREE.Group();
+    tiltGroup.add(helix);
+
+    function hsl(hue, saturation, lightness) {
+        return new THREE.Color("hsl(" + hue + ", " + saturation + "%, " + lightness + "%)");
+    }
+
+    function filamentPoints(baseOffset, seed) {
+        const radialOff = (seed.rand() - 0.5) * 13;
+        const phaseOff = (seed.rand() - 0.5) * 0.10;
+        const wobbleAmp = 1.5 + seed.rand() * 2.6;
+        const wobbleFreq = 0.008 + seed.rand() * 0.010;
+        const wobblePhase = seed.rand() * Math.PI * 2;
+        const points = [];
+        const steps = 72;
+        for (let j = 0; j <= steps; j += 1) {
+            const y = -HEIGHT / 2 + (j / steps) * HEIGHT;
+            const angle = baseOffset + (y / SPACING) * TWIST + phaseOff;
+            const r = RADIUS + radialOff + Math.sin(y * wobbleFreq + wobblePhase) * wobbleAmp;
+            points.push(new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r));
+        }
+        return points;
+    }
+
+    function seededRandom(seed) {
+        let value = seed;
+        return () => {
+            value = (value * 16807) % 2147483647;
+            return (value - 1) / 2147483646;
+        };
+    }
+
+    function buildStrand(baseOffset, baseHue, seedStart) {
+        const group = new THREE.Group();
+        const filaments = 16;
+        for (let k = 0; k < filaments; k += 1) {
+            const rand = seededRandom(seedStart + k * 131);
+            const curve = new THREE.CatmullRomCurve3(filamentPoints(baseOffset, { rand }));
+            const radius = 0.9 + rand() * 0.9;
+            const geometry = new THREE.TubeGeometry(curve, 220, radius, 5, false);
+            const hue = baseHue + (rand() - 0.5) * 26;
+            const material = new THREE.MeshBasicMaterial({
+                color: hsl(hue, 100, 56 + rand() * 14),
+                transparent: true,
+                opacity: 0.34 + rand() * 0.30,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            group.add(new THREE.Mesh(geometry, material));
+        }
+        const coreRand = seededRandom(seedStart + 999);
+        const coreCurve = new THREE.CatmullRomCurve3(filamentPoints(baseOffset, { rand: coreRand }));
+        const core = new THREE.Mesh(
+            new THREE.TubeGeometry(coreCurve, 220, 2.1, 6, false),
+            new THREE.MeshBasicMaterial({
+                color: hsl(baseHue, 100, 78),
+                transparent: true,
+                opacity: 0.85,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            })
+        );
+        group.add(core);
+        return group;
+    }
+
+    helix.add(buildStrand(0, 187, 12345));
+    helix.add(buildStrand(Math.PI, 272, 67890));
+
+    const sphereGeometry = new THREE.SphereGeometry(11, 28, 20);
+    const rodGeometry = new THREE.CylinderGeometry(2.6, 2.6, 1, 10, 1, true);
+    const rodCoreGeometry = new THREE.CylinderGeometry(1.05, 1.05, 1, 8, 1, true);
+    const up = new THREE.Vector3(0, 1, 0);
+
+    for (let i = 0; i < COUNT; i += 1) {
+        const angle = i * TWIST;
+        const y = i * SPACING - HEIGHT / 2 + SPACING / 2;
+        const p1 = new THREE.Vector3(Math.sin(angle) * RADIUS, y, Math.cos(angle) * RADIUS);
+        const p2 = new THREE.Vector3(-Math.sin(angle) * RADIUS, y, -Math.cos(angle) * RADIUS);
+        const hue = 190 + (i / COUNT) * 100;
+
+        const materialA = new THREE.MeshPhysicalMaterial({
+            color: hsl(hue, 100, 56),
+            roughness: 0.16,
+            metalness: 0.05,
+            clearcoat: 0.7,
+            clearcoatRoughness: 0.25,
+            emissive: hsl(hue, 100, 40),
+            emissiveIntensity: 0.35
+        });
+        const materialB = new THREE.MeshPhysicalMaterial({
+            color: hsl(hue + 26, 100, 56),
+            roughness: 0.16,
+            metalness: 0.05,
+            clearcoat: 0.7,
+            clearcoatRoughness: 0.25,
+            emissive: hsl(hue + 26, 100, 40),
+            emissiveIntensity: 0.35
+        });
+        const sphereA = new THREE.Mesh(sphereGeometry, materialA);
+        sphereA.position.copy(p1);
+        const sphereB = new THREE.Mesh(sphereGeometry, materialB);
+        sphereB.position.copy(p2);
+        helix.add(sphereA, sphereB);
+
+        const mid = p1.clone().add(p2).multiplyScalar(0.5);
+        const dir = p2.clone().sub(p1);
+        const length = dir.length();
+        const quaternion = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
+        const rodMaterial = new THREE.MeshBasicMaterial({
+            color: hsl(hue + 13, 100, 58),
+            transparent: true,
+            opacity: 0.55,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const rod = new THREE.Mesh(rodGeometry, rodMaterial);
+        rod.position.copy(mid);
+        rod.quaternion.copy(quaternion);
+        rod.scale.set(1, length, 1);
+        const rodCore = new THREE.Mesh(rodCoreGeometry, new THREE.MeshBasicMaterial({
+            color: hsl(hue + 13, 100, 82),
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        }));
+        rodCore.position.copy(mid);
+        rodCore.quaternion.copy(quaternion);
+        rodCore.scale.set(1, length, 1);
+        helix.add(rod, rodCore);
+    }
+
+    const particleCount = 320;
+    const particlePositions = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i += 1) {
+        const radius = 260 + Math.random() * 900;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        particlePositions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        particlePositions[i * 3 + 1] = radius * Math.cos(phi) * 0.8;
+        particlePositions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta) - 260;
+    }
+    const particleGeometry = new THREE.BufferGeometry();
+    particleGeometry.setAttribute("position", new THREE.BufferAttribute(particlePositions, 3));
+    const particles = new THREE.Points(particleGeometry, new THREE.PointsMaterial({
+        color: 0x9fd8ff,
+        size: 2.4,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+    }));
+    scene.add(particles);
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        0.85,
+        0.55,
+        0.12
+    );
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+
+    fitCamera();
+    window.addEventListener("resize", fitCamera);
+
     let userRotY = 0;
     let userRotX = 0;
-
-    function resize() {
-        const ratio = Math.min(window.devicePixelRatio || 1, 2);
-        width = window.innerWidth;
-        height = window.innerHeight;
-        canvas.width = Math.floor(width * ratio);
-        canvas.height = Math.floor(height * ratio);
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    }
-    window.addEventListener("resize", resize);
-    resize();
-
-    const particles = [];
-    for (let i = 0; i < 90; i += 1) {
-        particles.push({
-            x: Math.random(),
-            y: Math.random(),
-            r: 0.6 + Math.random() * 1.8,
-            a: 0.05 + Math.random() * 0.4,
-            drift: 0.004 + Math.random() * 0.012,
-            phase: Math.random() * Math.PI * 2
-        });
-    }
-    const bokeh = [];
-    for (let i = 0; i < 9; i += 1) {
-        bokeh.push({
-            x: Math.random(),
-            y: Math.random(),
-            r: 20 + Math.random() * 34,
-            a: 0.025 + Math.random() * 0.035,
-            hue: 185 + Math.random() * 95
-        });
-    }
-
-    function project(x, y, z, cx, sx, cy, sy) {
-        const rx = x * cy + z * sy;
-        const rz = -x * sy + z * cy;
-        const ry = y * cx - rz * sx;
-        const rz2 = y * sx + rz * cx;
-        const scale = DEPTH / (DEPTH + rz2);
-        return { x: rx * scale, y: ry * scale, scale, z: rz2 };
-    }
-
-    function smoothPath(points) {
-        ctx.beginPath();
-        ctx.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length - 1; i += 1) {
-            const midX = (points[i].x + points[i + 1].x) / 2;
-            const midY = (points[i].y + points[i + 1].y) / 2;
-            ctx.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
-        }
-        const last = points[points.length - 1];
-        ctx.lineTo(last.x, last.y);
-    }
-
-    function offsetPoints(points, amount) {
-        return points.map((p, i) => {
-            const prev = points[Math.max(0, i - 1)];
-            const next = points[Math.min(points.length - 1, i + 1)];
-            let dx = next.x - prev.x;
-            let dy = next.y - prev.y;
-            const len = Math.hypot(dx, dy) || 1;
-            dx /= len;
-            dy /= len;
-            return { x: p.x - dy * amount * p.scale, y: p.y + dx * amount * p.scale, scale: p.scale, z: p.z };
-        });
-    }
-
-    function drawStrandRun(points, hue, front) {
-        if (points.length < 2) return;
-        const avgScale = points.reduce((sum, p) => sum + p.scale, 0) / points.length;
-        const color = "hsl(" + hue + ", 100%, 58%)";
-        const light = "hsl(" + hue + ", 100%, 70%)";
-        const passes = [
-            [21, color, front ? 0.055 : 0.03],
-            [15, color, front ? 0.10 : 0.05],
-            [10, color, front ? 0.17 : 0.09],
-            [6, light, front ? 0.50 : 0.28],
-            [2.2, "rgba(255, 255, 255, 0.85)", front ? 0.50 : 0.26]
-        ];
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.globalCompositeOperation = "lighter";
-        for (let i = 0; i < passes.length; i += 1) {
-            const [w, stroke, alpha] = passes[i];
-            ctx.globalAlpha = alpha;
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = w * avgScale;
-            ctx.shadowBlur = i === 3 ? 18 * avgScale : 0;
-            ctx.shadowColor = color;
-            smoothPath(points);
-            ctx.stroke();
-        }
-        ctx.shadowBlur = 0;
-        const filaments = [
-            [3.4, hue - 22, front ? 0.55 : 0.30],
-            [-3.4, hue + 22, front ? 0.55 : 0.30],
-            [1.6, hue + 40, front ? 0.40 : 0.22],
-            [-1.6, hue - 40, front ? 0.40 : 0.22]
-        ];
-        ctx.lineWidth = 1.1 * avgScale;
-        for (const [amount, filamentHue, alpha] of filaments) {
-            ctx.globalAlpha = alpha;
-            ctx.strokeStyle = "hsl(" + filamentHue + ", 100%, 72%)";
-            smoothPath(offsetPoints(points, amount));
-            ctx.stroke();
-        }
-        ctx.globalCompositeOperation = "source-over";
-        ctx.globalAlpha = 1;
-    }
-
-    function strandRuns(points) {
-        const runs = { back: [], front: [] };
-        let current = null;
-        let currentSide = null;
-        for (let i = 0; i < points.length; i += 1) {
-            const side = points[i].z <= 0 ? "front" : "back";
-            if (side !== currentSide) {
-                if (i > 0) {
-                    const bridge = { x: (points[i - 1].x + points[i].x) / 2, y: (points[i - 1].y + points[i].y) / 2, scale: (points[i - 1].scale + points[i].scale) / 2, z: 0 };
-                    current.push(bridge);
-                    runs[currentSide].push(current);
-                    current = [bridge];
-                } else {
-                    current = [];
-                }
-                currentSide = side;
-            }
-            current.push(points[i]);
-        }
-        if (current && current.length > 1) runs[currentSide].push(current);
-        return runs;
-    }
-
-    function drawSphere(p, hue) {
-        const r = 10.5 * p.scale;
-        const color = "hsl(" + hue + ", 100%, 56%)";
-        const grad = ctx.createRadialGradient(
-            p.x - r * 0.38, p.y - r * 0.38, r * 0.1,
-            p.x, p.y, r
-        );
-        grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-        grad.addColorStop(0.22, "hsl(" + hue + ", 100%, 74%)");
-        grad.addColorStop(0.60, color);
-        grad.addColorStop(1, "hsl(" + hue + ", 100%, 24%)");
-        ctx.globalAlpha = 0.35 + 0.65 * Math.min(1, Math.max(0, (p.scale - 0.72) / 0.55));
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 15 * p.scale;
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-        ctx.beginPath();
-        ctx.arc(p.x - r * 0.36, p.y - r * 0.40, r * 0.16, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    function drawBackground(now) {
-        ctx.fillStyle = "#020507";
-        ctx.fillRect(0, 0, width, height);
-        const glow = ctx.createRadialGradient(width / 2, height * 0.46, 40, width / 2, height * 0.46, height * 0.62);
-        glow.addColorStop(0, "rgba(0, 190, 220, 0.16)");
-        glow.addColorStop(0.55, "rgba(90, 40, 180, 0.07)");
-        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, width, height);
-
-        for (const b of bokeh) {
-            const g = ctx.createRadialGradient(b.x * width, b.y * height, 0, b.x * width, b.y * height, b.r);
-            g.addColorStop(0, "hsla(" + b.hue + ", 100%, 65%, " + b.a + ")");
-            g.addColorStop(1, "hsla(" + b.hue + ", 100%, 65%, 0)");
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(b.x * width, b.y * height, b.r, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
-        for (const p of particles) {
-            const px = ((p.x + Math.sin(now * 0.0001 + p.phase) * 0.006) % 1) * width;
-            const py = ((p.y - now * 0.00001 * p.drift * 60) % 1 + 1) % 1 * height;
-            ctx.globalAlpha = p.a;
-            ctx.fillStyle = "#bfefff";
-            ctx.beginPath();
-            ctx.arc(px, py, p.r, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-    }
-
-    function frame(now) {
-        drawBackground(now);
-        spin += 0.0016;
-        const fit = Math.min(height * 0.88 / (COUNT * SPACING), width / 560, 1.15);
-        const tiltX = rotX + userRotX;
-        const tiltY = Math.sin(now * 0.00007) * 0.16 + userRotY;
-        const cx = Math.cos(tiltX);
-        const sx = Math.sin(tiltX);
-        const cy = Math.cos(tiltY);
-        const sy = Math.sin(tiltY);
-        const centerX = width / 2;
-        const centerY = height / 2;
-
-        const strandA = [];
-        const strandB = [];
-        const rungs = [];
-        for (let i = 0; i < COUNT; i += 1) {
-            const angle = i * TWIST + spin;
-            const y = (i * SPACING - (COUNT * SPACING) / 2) * fit;
-            const x1 = Math.sin(angle) * RADIUS * fit;
-            const z1 = Math.cos(angle) * RADIUS * fit;
-            const p1 = project(x1, y, z1, cx, sx, cy, sy);
-            const p2 = project(-x1, y, -z1, cx, sx, cy, sy);
-            p1.x += centerX; p1.y += centerY;
-            p2.x += centerX; p2.y += centerY;
-            strandA.push(p1);
-            strandB.push(p2);
-            rungs.push({ p1, p2, hue: 190 + (i / COUNT) * 100, z: (p1.z + p2.z) / 2 });
-        }
-
-        const runsA = strandRuns(strandA);
-        const runsB = strandRuns(strandB);
-        for (const run of runsA.back) drawStrandRun(run, 187, false);
-        for (const run of runsB.back) drawStrandRun(run, 272, false);
-
-        const sorted = [...rungs].sort((a, b) => b.z - a.z);
-        for (const rung of sorted) {
-            const avgScale = (rung.p1.scale + rung.p2.scale) / 2;
-            const frontness = Math.min(1, Math.max(0, (avgScale - 0.72) / 0.55));
-            const grad = ctx.createLinearGradient(rung.p1.x, rung.p1.y, rung.p2.x, rung.p2.y);
-            grad.addColorStop(0, "hsl(" + rung.hue + ", 100%, 60%)");
-            grad.addColorStop(1, "hsl(" + (rung.hue + 26) + ", 100%, 60%)");
-            ctx.globalAlpha = 0.30 + 0.70 * frontness;
-            ctx.strokeStyle = grad;
-            ctx.lineWidth = 4.6 * avgScale;
-            ctx.lineCap = "round";
-            ctx.shadowColor = "hsl(" + rung.hue + ", 100%, 56%)";
-            ctx.shadowBlur = 10 * avgScale;
-            ctx.beginPath();
-            ctx.moveTo(rung.p1.x, rung.p1.y);
-            ctx.lineTo(rung.p2.x, rung.p2.y);
-            ctx.stroke();
-            ctx.shadowBlur = 0;
-            ctx.globalAlpha = 1;
-            drawSphere(rung.p1, rung.hue);
-            drawSphere(rung.p2, rung.hue + 26);
-        }
-
-        for (const run of runsA.front) drawStrandRun(run, 187, true);
-        for (const run of runsB.front) drawStrandRun(run, 272, true);
-
-        requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-
-    canvas.addEventListener("pointerdown", (event) => {
+    let dragX = null;
+    let dragY = null;
+    const dom = renderer.domElement;
+    dom.addEventListener("pointerdown", (event) => {
         dragX = event.clientX;
         dragY = event.clientY;
-        canvas.setPointerCapture(event.pointerId);
+        dom.setPointerCapture(event.pointerId);
     });
-    canvas.addEventListener("pointermove", (event) => {
+    dom.addEventListener("pointermove", (event) => {
         if (dragX === null) return;
         userRotY += (event.clientX - dragX) * 0.005;
         userRotX += (event.clientY - dragY) * 0.003;
-        userRotX = Math.max(-0.5, Math.min(0.5, userRotX));
+        userRotX = Math.max(-0.45, Math.min(0.45, userRotX));
         dragX = event.clientX;
         dragY = event.clientY;
     });
-    canvas.addEventListener("pointerup", () => {
+    dom.addEventListener("pointerup", () => {
         dragX = null;
         dragY = null;
     });
+
+    const clock = new THREE.Clock();
+    function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+        helix.rotation.y = t * 0.25 + userRotY;
+        tiltGroup.rotation.x = 0.42 + userRotX + Math.sin(t * 0.24) * 0.03;
+        helix.position.y = Math.sin(t * 0.6) * 5;
+        particles.rotation.y = t * 0.008;
+        composer.render();
+    }
+    animate();
 </script>
 </body>
 </html>
