@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Design mockup: proposed DNA renderer</title>
+<style>
+    html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #020507;
+        font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+    }
+
+    canvas:active {
+        cursor: grabbing;
+    }
+
+    #caption {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 22px;
+        text-align: center;
+        color: rgba(255, 255, 255, 0.55);
+        font-size: 12px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        pointer-events: none;
+    }
+
+    #caption strong {
+        display: block;
+        color: rgba(0, 243, 255, 0.85);
+        font-size: 13px;
+        margin-bottom: 6px;
+    }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="caption">
+    <strong>Design mockup for your approval</strong>
+    Proposed renderer: glossy spheres, ribbon strands, depth background. Drag to rotate. This is not the app yet.
+</div>
+<script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    const COUNT = 35;
+    const RADIUS = 92;
+    const SPACING = 27;
+    const TWIST = 0.24;
+    const DEPTH = 800;
+
+    let width = 0;
+    let height = 0;
+    let spin = 0;
+    let rotX = 0.42;
+    let rotY = 0;
+    let dragX = null;
+    let dragY = null;
+    let userRotY = 0;
+    let userRotX = 0;
+
+    function resize() {
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * ratio);
+        canvas.height = Math.floor(height * ratio);
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const particles = [];
+    for (let i = 0; i < 90; i += 1) {
+        particles.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 0.6 + Math.random() * 1.8,
+            a: 0.05 + Math.random() * 0.4,
+            drift: 0.004 + Math.random() * 0.012,
+            phase: Math.random() * Math.PI * 2
+        });
+    }
+    const bokeh = [];
+    for (let i = 0; i < 9; i += 1) {
+        bokeh.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 20 + Math.random() * 34,
+            a: 0.025 + Math.random() * 0.035,
+            hue: 185 + Math.random() * 95
+        });
+    }
+
+    function project(x, y, z, cx, sx, cy, sy) {
+        const rx = x * cy + z * sy;
+        const rz = -x * sy + z * cy;
+        const ry = y * cx - rz * sx;
+        const rz2 = y * sx + rz * cx;
+        const scale = DEPTH / (DEPTH + rz2);
+        return { x: rx * scale, y: ry * scale, scale, z: rz2 };
+    }
+
+    function smoothPath(points) {
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length - 1; i += 1) {
+            const midX = (points[i].x + points[i + 1].x) / 2;
+            const midY = (points[i].y + points[i + 1].y) / 2;
+            ctx.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
+        }
+        const last = points[points.length - 1];
+        ctx.lineTo(last.x, last.y);
+    }
+
+    function drawStrandRun(points, hue, front) {
+        if (points.length < 2) return;
+        const avgScale = points.reduce((sum, p) => sum + p.scale, 0) / points.length;
+        const color = "hsl(" + hue + ", 100%, 58%)";
+        const passes = [
+            [13, color, front ? 0.13 : 0.07],
+            [8.5, color, front ? 0.30 : 0.16],
+            [5, color, front ? 0.90 : 0.55],
+            [2, "rgba(255, 255, 255, 0.9)", front ? 0.55 : 0.28]
+        ];
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        for (let i = 0; i < passes.length; i += 1) {
+            const [w, stroke, alpha] = passes[i];
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = w * avgScale;
+            ctx.shadowBlur = i === 2 ? 16 * avgScale : 0;
+            ctx.shadowColor = color;
+            smoothPath(points);
+            ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+    }
+
+    function strandRuns(points) {
+        const runs = { back: [], front: [] };
+        let current = null;
+        let currentSide = null;
+        for (let i = 0; i < points.length; i += 1) {
+            const side = points[i].z <= 0 ? "front" : "back";
+            if (side !== currentSide) {
+                if (i > 0) {
+                    const bridge = { x: (points[i - 1].x + points[i].x) / 2, y: (points[i - 1].y + points[i].y) / 2, scale: (points[i - 1].scale + points[i].scale) / 2, z: 0 };
+                    current.push(bridge);
+                    runs[currentSide].push(current);
+                    current = [bridge];
+                } else {
+                    current = [];
+                }
+                currentSide = side;
+            }
+            current.push(points[i]);
+        }
+        if (current && current.length > 1) runs[currentSide].push(current);
+        return runs;
+    }
+
+    function drawSphere(p, hue) {
+        const r = 10.5 * p.scale;
+        const color = "hsl(" + hue + ", 100%, 56%)";
+        const grad = ctx.createRadialGradient(
+            p.x - r * 0.38, p.y - r * 0.38, r * 0.1,
+            p.x, p.y, r
+        );
+        grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+        grad.addColorStop(0.22, "hsl(" + hue + ", 100%, 74%)");
+        grad.addColorStop(0.60, color);
+        grad.addColorStop(1, "hsl(" + hue + ", 100%, 24%)");
+        ctx.globalAlpha = 0.35 + 0.65 * Math.min(1, Math.max(0, (p.scale - 0.72) / 0.55));
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 15 * p.scale;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+        ctx.beginPath();
+        ctx.arc(p.x - r * 0.36, p.y - r * 0.40, r * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function drawBackground(now) {
+        ctx.fillStyle = "#020507";
+        ctx.fillRect(0, 0, width, height);
+        const glow = ctx.createRadialGradient(width / 2, height * 0.46, 40, width / 2, height * 0.46, height * 0.62);
+        glow.addColorStop(0, "rgba(0, 190, 220, 0.16)");
+        glow.addColorStop(0.55, "rgba(90, 40, 180, 0.07)");
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, width, height);
+
+        for (const b of bokeh) {
+            const g = ctx.createRadialGradient(b.x * width, b.y * height, 0, b.x * width, b.y * height, b.r);
+            g.addColorStop(0, "hsla(" + b.hue + ", 100%, 65%, " + b.a + ")");
+            g.addColorStop(1, "hsla(" + b.hue + ", 100%, 65%, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(b.x * width, b.y * height, b.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        for (const p of particles) {
+            const px = ((p.x + Math.sin(now * 0.0001 + p.phase) * 0.006) % 1) * width;
+            const py = ((p.y - now * 0.00001 * p.drift * 60) % 1 + 1) % 1 * height;
+            ctx.globalAlpha = p.a;
+            ctx.fillStyle = "#bfefff";
+            ctx.beginPath();
+            ctx.arc(px, py, p.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function frame(now) {
+        drawBackground(now);
+        spin += 0.0016;
+        const fit = Math.min(height * 0.88 / (COUNT * SPACING), width / 560, 1.15);
+        const tiltX = rotX + userRotX;
+        const tiltY = Math.sin(now * 0.00007) * 0.16 + userRotY;
+        const cx = Math.cos(tiltX);
+        const sx = Math.sin(tiltX);
+        const cy = Math.cos(tiltY);
+        const sy = Math.sin(tiltY);
+        const centerX = width / 2;
+        const centerY = height / 2;
+
+        const strandA = [];
+        const strandB = [];
+        const rungs = [];
+        for (let i = 0; i < COUNT; i += 1) {
+            const angle = i * TWIST + spin;
+            const y = (i * SPACING - (COUNT * SPACING) / 2) * fit;
+            const x1 = Math.sin(angle) * RADIUS * fit;
+            const z1 = Math.cos(angle) * RADIUS * fit;
+            const p1 = project(x1, y, z1, cx, sx, cy, sy);
+            const p2 = project(-x1, y, -z1, cx, sx, cy, sy);
+            p1.x += centerX; p1.y += centerY;
+            p2.x += centerX; p2.y += centerY;
+            strandA.push(p1);
+            strandB.push(p2);
+            rungs.push({ p1, p2, hue: 190 + (i / COUNT) * 100, z: (p1.z + p2.z) / 2 });
+        }
+
+        const runsA = strandRuns(strandA);
+        const runsB = strandRuns(strandB);
+        for (const run of runsA.back) drawStrandRun(run, 187, false);
+        for (const run of runsB.back) drawStrandRun(run, 272, false);
+
+        const sorted = [...rungs].sort((a, b) => b.z - a.z);
+        for (const rung of sorted) {
+            const avgScale = (rung.p1.scale + rung.p2.scale) / 2;
+            const frontness = Math.min(1, Math.max(0, (avgScale - 0.72) / 0.55));
+            const grad = ctx.createLinearGradient(rung.p1.x, rung.p1.y, rung.p2.x, rung.p2.y);
+            grad.addColorStop(0, "hsl(" + rung.hue + ", 100%, 60%)");
+            grad.addColorStop(1, "hsl(" + (rung.hue + 26) + ", 100%, 60%)");
+            ctx.globalAlpha = 0.30 + 0.70 * frontness;
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 4.6 * avgScale;
+            ctx.lineCap = "round";
+            ctx.shadowColor = "hsl(" + rung.hue + ", 100%, 56%)";
+            ctx.shadowBlur = 10 * avgScale;
+            ctx.beginPath();
+            ctx.moveTo(rung.p1.x, rung.p1.y);
+            ctx.lineTo(rung.p2.x, rung.p2.y);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            ctx.globalAlpha = 1;
+            drawSphere(rung.p1, rung.hue);
+            drawSphere(rung.p2, rung.hue + 26);
+        }
+
+        for (const run of runsA.front) drawStrandRun(run, 187, true);
+        for (const run of runsB.front) drawStrandRun(run, 272, true);
+
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    canvas.addEventListener("pointerdown", (event) => {
+        dragX = event.clientX;
+        dragY = event.clientY;
+        canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener("pointermove", (event) => {
+        if (dragX === null) return;
+        userRotY += (event.clientX - dragX) * 0.005;
+        userRotX += (event.clientY - dragY) * 0.003;
+        userRotX = Math.max(-0.5, Math.min(0.5, userRotX));
+        dragX = event.clientX;
+        dragY = event.clientY;
+    });
+    canvas.addEventListener("pointerup", () => {
+        dragX = null;
+        dragY = null;
+    });
+</script>
+</body>
+</html>
