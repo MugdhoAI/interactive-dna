@@ -125,6 +125,52 @@
             color: white;
         }
 
+        #gesture-status {
+            display: block;
+            margin-top: 8px;
+            color: rgba(0, 243, 255, 0.55);
+            letter-spacing: 1px;
+            text-transform: none;
+        }
+
+        #gesture-hints {
+            display: block;
+            margin-top: 4px;
+            color: rgba(255, 255, 255, 0.35);
+            letter-spacing: 1px;
+            text-transform: none;
+        }
+
+        #gesture-hints[hidden] {
+            display: none;
+        }
+
+        #camera-feed {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            width: 160px;
+            border: 1px solid rgba(0, 243, 255, 0.35);
+            border-radius: 10px;
+            transform: scaleX(-1);
+            pointer-events: none;
+            z-index: 500;
+        }
+
+        #hand-pointer {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            margin-left: -7px;
+            margin-top: -7px;
+            border: 2px solid var(--neon-blue);
+            border-radius: 50%;
+            box-shadow: 0 0 10px 1px rgba(0, 243, 255, 0.6);
+            pointer-events: none;
+            opacity: 0;
+            z-index: 600;
+        }
+
         #info-card {
             position: absolute;
             top: 50%;
@@ -217,12 +263,19 @@
 <body>
     <div id="viewport">
         <div id="dna-system" aria-label="Interactive DNA model"></div>
+        <div id="hand-pointer" aria-hidden="true"></div>
     </div>
 
+    <video id="camera-feed" playsinline muted hidden></video>
+
     <div id="hud">
-        Drag to rotate · Right drag to pan · Scroll to zoom · + / - to zoom · R to reset · Select dots or lines for details
+        Drag to rotate · Right drag to pan · Scroll to zoom · + / - to zoom · R to reset · Select dots or lines for details · Enable camera for hand gestures
         <button id="pause-btn" type="button" title="Pause rotation">Pause</button>
         <button id="reset-btn" type="button" title="Reset view (R)">Reset view</button>
+        <button id="camera-btn" type="button" title="Toggle camera hand gestures">Enable camera</button>
+        <button id="lock-btn" type="button" title="Lock the helix position (L)" hidden>Lock position</button>
+        <span id="gesture-status" role="status">Hand gestures are off. Camera processing stays on your device.</span>
+        <span id="gesture-hints" hidden>Two cupped hands: hold and carry · Two fists: lock or unlock · One fist, twist: rotate · One finger, point and tap: inspect a bond</span>
     </div>
 
     <div id="info-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -301,8 +354,11 @@
             activePointers: new Map(),
             pinchDistance: 0,
             pinchZoom: 0.8,
+            pinchCenterX: 0,
+            pinchCenterY: 0,
             justDragged: false,
-            rotationPaused: false
+            rotationPaused: false,
+            twist: 0
         };
 
         function init() {
@@ -444,7 +500,7 @@
 
             for (let i = 0; i < layers.length; i += 1) {
                 const layer = layers[i];
-                const angle = layer.angle + state.t;
+                const angle = layer.angle + state.t + state.twist;
                 const sinA = Math.sin(angle);
                 const cosA = Math.cos(angle);
                 const x1 = sinA * config.radius;
@@ -454,6 +510,8 @@
 
                 const p1 = project(x1, layer.y, z1, cx, sx, cy, sy);
                 const p2 = project(x2, layer.y, z2, cx, sx, cy, sy);
+                layer.lastP1 = p1;
+                layer.lastP2 = p2;
 
                 layer.lastDot1Z = updateObject(layer.dot1Style, p1, layer.lastDot1Z);
                 layer.lastDot2Z = updateObject(layer.dot2Style, p2, layer.lastDot2Z);
@@ -530,6 +588,7 @@
             state.panX = 0;
             state.panY = 0;
             state.zoom = 0.8;
+            state.twist = 0;
             render();
         }
 
@@ -601,6 +660,8 @@
                     first.y - second.y
                 );
                 state.pinchZoom = state.zoom;
+                state.pinchCenterX = (first.x + second.x) / 2;
+                state.pinchCenterY = (first.y + second.y) / 2;
             }
         });
 
@@ -621,6 +682,12 @@
                     first.x - second.x,
                     first.y - second.y
                 );
+                const centerX = (first.x + second.x) / 2;
+                const centerY = (first.y + second.y) / 2;
+                state.panX += centerX - state.pinchCenterX;
+                state.panY += centerY - state.pinchCenterY;
+                state.pinchCenterX = centerX;
+                state.pinchCenterY = centerY;
 
                 if (state.pinchDistance > 0) {
                     const ratio = distance / state.pinchDistance;
@@ -741,7 +808,226 @@
             }
         });
 
+        let gestureAnchor = null;
+
+        function selectAt(nx, ny) {
+            const rect = viewport.getBoundingClientRect();
+            const cx = (nx - 0.5) * rect.width;
+            const cy = (ny - 0.5) * rect.height;
+            let best = null;
+            let bestGap = 42;
+            for (const layer of layers) {
+                if (!layer.lastP1 || !layer.lastP2) continue;
+                const candidates = [
+                    { part: "dot1", x: layer.lastP1.x, y: layer.lastP1.y },
+                    { part: "dot2", x: layer.lastP2.x, y: layer.lastP2.y },
+                    {
+                        part: "bond",
+                        x: (layer.lastP1.x + layer.lastP2.x) / 2,
+                        y: (layer.lastP1.y + layer.lastP2.y) / 2
+                    }
+                ];
+                for (const candidate of candidates) {
+                    const gap = Math.hypot(candidate.x - cx, candidate.y - cy);
+                    if (gap < bestGap) {
+                        bestGap = gap;
+                        best = { layer, part: candidate.part };
+                    }
+                }
+            }
+            if (best) {
+                showDetails(best.layer, best.part);
+            }
+        }
+
+        function applyGestureOutput(output) {
+            const status = document.getElementById("gesture-status");
+            if (status) {
+                const label = output.state === "held" ? "Held" : output.state === "locked" ? "Locked" : "Free";
+                status.textContent = "Gesture: " + label + ". Hands are processed locally on this device.";
+            }
+
+            if (output.state === "held" && output.midpoint) {
+                const rect = viewport.getBoundingClientRect();
+                if (!gestureAnchor) {
+                    gestureAnchor = {
+                        x: output.midpoint.x,
+                        y: output.midpoint.y,
+                        panX: state.panX,
+                        panY: state.panY,
+                        zoom: state.zoom
+                    };
+                }
+                state.panX = gestureAnchor.panX + (output.midpoint.x - gestureAnchor.x) * rect.width;
+                state.panY = gestureAnchor.panY + (output.midpoint.y - gestureAnchor.y) * rect.height;
+                state.zoom = Math.max(
+                    config.minZoom,
+                    Math.min(gestureAnchor.zoom * output.scaleFactor, config.maxZoom)
+                );
+                render();
+            } else {
+                gestureAnchor = null;
+            }
+
+            if (output.twistDelta) {
+                state.twist += output.twistDelta;
+                render();
+            }
+
+            const pointerEl = document.getElementById("hand-pointer");
+            if (pointerEl) {
+                if (output.pointer) {
+                    const rect = viewport.getBoundingClientRect();
+                    pointerEl.style.left = output.pointer.x * rect.width + "px";
+                    pointerEl.style.top = output.pointer.y * rect.height + "px";
+                    pointerEl.style.opacity = "1";
+                } else {
+                    pointerEl.style.opacity = "0";
+                }
+            }
+
+            if (output.click) {
+                selectAt(output.click.x, output.click.y);
+            }
+        }
+
+        window.DNA_GESTURES = { apply: applyGestureOutput };
+
         init();
+    </script>
+    <script type="module">
+        import { createGestureEngine, IDLE_OUTPUT } from "./gesture-engine.mjs";
+
+        const cameraBtn = document.getElementById("camera-btn");
+        const lockBtn = document.getElementById("lock-btn");
+        const status = document.getElementById("gesture-status");
+        const hints = document.getElementById("gesture-hints");
+        const video = document.getElementById("camera-feed");
+
+        let engine = null;
+        let hands = null;
+        let stream = null;
+        let cameraOn = false;
+        let sending = false;
+
+        function setStatus(text) {
+            if (status) status.textContent = text;
+        }
+
+        function loadHandsLibrary() {
+            return new Promise((resolve, reject) => {
+                if (window.Hands) {
+                    resolve();
+                    return;
+                }
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js";
+                script.onload = resolve;
+                script.onerror = () => reject(new Error("hand tracking library failed to load"));
+                document.head.appendChild(script);
+            });
+        }
+
+        async function pump() {
+            if (!cameraOn) return;
+            if (video.readyState >= 2 && !sending) {
+                sending = true;
+                try {
+                    await hands.send({ image: video });
+                } catch {
+                    // A failed frame must not kill the loop.
+                } finally {
+                    sending = false;
+                }
+            }
+            requestAnimationFrame(pump);
+        }
+
+        async function startCamera() {
+            cameraBtn.disabled = true;
+            setStatus("Starting camera. Hands are processed locally on this device.");
+            try {
+                await loadHandsLibrary();
+                hands = new window.Hands({
+                    locateFile: (file) => "https://cdn.jsdelivr.net/npm/@mediapipe/hands/" + file
+                });
+                hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 0,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.5
+                });
+                engine = createGestureEngine();
+                hands.onResults((results) => {
+                    if (!engine) return;
+                    const frames = (results.multiHandLandmarks || []).map((landmarks, i) => ({
+                        landmarks: landmarks.map((point) => ({ x: 1 - point.x, y: point.y, z: point.z })),
+                        handedness: results.multiHandedness && results.multiHandedness[i]
+                            ? results.multiHandedness[i].label
+                            : null
+                    }));
+                    const output = engine.update(frames, performance.now());
+                    if (lockBtn) {
+                        lockBtn.textContent = output.state === "locked" ? "Unlock position" : "Lock position";
+                    }
+                    window.DNA_GESTURES.apply(output);
+                });
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 640, height: 480 },
+                    audio: false
+                });
+                video.srcObject = stream;
+                await video.play();
+                video.hidden = false;
+                cameraOn = true;
+                cameraBtn.textContent = "Disable camera";
+                if (lockBtn) lockBtn.hidden = false;
+                if (hints) hints.hidden = false;
+                setStatus("Gesture: Free. Hands are processed locally on this device.");
+                requestAnimationFrame(pump);
+            } catch (error) {
+                stopCamera();
+                setStatus("Camera unavailable: " + error.message + ". Mouse and touch controls still work.");
+            } finally {
+                cameraBtn.disabled = false;
+            }
+        }
+
+        function stopCamera() {
+            cameraOn = false;
+            if (stream) {
+                for (const track of stream.getTracks()) track.stop();
+                stream = null;
+            }
+            video.srcObject = null;
+            video.hidden = true;
+            engine = null;
+            hands = null;
+            cameraBtn.textContent = "Enable camera";
+            if (lockBtn) lockBtn.hidden = true;
+            if (hints) hints.hidden = true;
+            window.DNA_GESTURES.apply(IDLE_OUTPUT);
+            setStatus("Hand gestures are off. Camera processing stays on your device.");
+        }
+
+        cameraBtn.addEventListener("click", () => {
+            if (cameraOn) {
+                stopCamera();
+            } else {
+                startCamera();
+            }
+        });
+
+        function manualToggleLock() {
+            if (engine) engine.toggleLock();
+        }
+
+        if (lockBtn) lockBtn.addEventListener("click", manualToggleLock);
+        document.addEventListener("keydown", (event) => {
+            if (event.key.toLowerCase() === "l" && !event.ctrlKey && !event.metaKey) {
+                manualToggleLock();
+            }
+        });
     </script>
 </body>
 </html>
