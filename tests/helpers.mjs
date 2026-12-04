@@ -88,6 +88,7 @@ export function loadApp(options = {}) {
 
     const byId = {};
     for (const id of [
+        "bg-canvas",
         "dna-system",
         "viewport",
         "info-card",
