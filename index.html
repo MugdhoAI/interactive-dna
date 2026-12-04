@@ -26,7 +26,11 @@
         }
 
         body {
-            background: var(--bg-color);
+            background:
+                radial-gradient(900px 620px at 78% 18%, rgba(191, 0, 255, 0.16), transparent 60%),
+                radial-gradient(1000px 720px at 18% 85%, rgba(0, 243, 255, 0.12), transparent 60%),
+                radial-gradient(700px 700px at 50% 45%, rgba(0, 120, 160, 0.10), transparent 65%),
+                var(--bg-color);
             color: white;
             font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             user-select: none;
@@ -38,8 +42,18 @@
             cursor: grabbing;
         }
 
+        #bg-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
         #viewport {
             position: relative;
+            z-index: 1;
             width: 100%;
             height: 100%;
             display: flex;
@@ -66,9 +80,36 @@
             border: 4px solid transparent;
             border-radius: 50%;
             background-clip: padding-box;
-            box-shadow: 0 0 15px 2px currentColor;
+            background-image:
+                radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 46%),
+                radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.20), rgba(0, 0, 0, 0.30) 80%);
+            box-shadow:
+                inset -3px -4px 6px rgba(0, 0, 0, 0.40),
+                inset 2px 3px 5px rgba(255, 255, 255, 0.25),
+                0 0 15px 2px currentColor;
             cursor: pointer;
             will-change: transform, opacity;
+        }
+
+        .strand {
+            position: absolute;
+            width: 1px;
+            height: 5px;
+            margin-top: -2.5px;
+            border-radius: 3px;
+            transform-origin: 0 50%;
+            pointer-events: none;
+            will-change: transform, opacity;
+        }
+
+        .strand-a {
+            background: linear-gradient(to bottom, #eec2ff, #bf00ff 45%, #4b0070);
+            box-shadow: 0 0 9px 1px rgba(191, 0, 255, 0.55);
+        }
+
+        .strand-b {
+            background: linear-gradient(to bottom, #c2fbff, #00f3ff 45%, #00586e);
+            box-shadow: 0 0 9px 1px rgba(0, 243, 255, 0.55);
         }
 
         .connector {
@@ -93,6 +134,7 @@
 
         #hud {
             position: absolute;
+            z-index: 5;
             bottom: 30px;
             width: 100%;
             padding: 0 16px;
@@ -123,6 +165,55 @@
         #hud button:focus-visible {
             background: rgba(0, 243, 255, 0.2);
             color: white;
+        }
+
+        #gesture-status {
+            display: block;
+            margin-top: 8px;
+            color: rgba(0, 243, 255, 0.55);
+            letter-spacing: 1px;
+            text-transform: none;
+        }
+
+        #gesture-hints {
+            display: block;
+            margin-top: 4px;
+            color: rgba(255, 255, 255, 0.35);
+            letter-spacing: 1px;
+            text-transform: none;
+        }
+
+        #gesture-hints[hidden] {
+            display: none;
+        }
+
+        #camera-feed {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            width: 160px;
+            border: 1px solid rgba(0, 243, 255, 0.35);
+            border-radius: 10px;
+            transform: scaleX(-1);
+            pointer-events: none;
+            z-index: 500;
+        }
+
+        #hand-overlay {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            width: 160px;
+            height: 120px;
+            border-radius: 10px;
+            transform: scaleX(-1);
+            pointer-events: none;
+            z-index: 501;
+        }
+
+        #hud-help {
+            display: block;
+            margin-top: 10px;
         }
 
         #info-card {
@@ -215,14 +306,22 @@
     </style>
 </head>
 <body>
+    <canvas id="bg-canvas" aria-hidden="true"></canvas>
     <div id="viewport">
         <div id="dna-system" aria-label="Interactive DNA model"></div>
     </div>
 
+    <video id="camera-feed" playsinline muted hidden></video>
+    <canvas id="hand-overlay" width="320" height="240" hidden></canvas>
+
     <div id="hud">
-        Drag to rotate · Right drag to pan · Scroll to zoom · + / - to zoom · R to reset · Select dots or lines for details
-        <button id="pause-btn" type="button" title="Pause rotation">Pause</button>
         <button id="reset-btn" type="button" title="Reset view (R)">Reset view</button>
+        <button id="pause-btn" type="button" title="Pause rotation">Pause</button>
+        <button id="camera-btn" type="button" title="Toggle camera hand gestures">Enable camera</button>
+        <button id="lock-btn" type="button" title="Lock the helix position (L)" hidden>Lock position</button>
+        <span id="gesture-status" role="status">Hand gestures are off. Camera processing stays on your device.</span>
+        <span id="gesture-hints" hidden>Two cupped hands: hold and carry · Twist one fist while holding: rotate · Two fists: lock or unlock</span>
+        <span id="hud-help">Drag to rotate · Right drag to pan · Scroll to zoom · + / - to zoom · R to reset · Select dots or lines for details · Enable camera for hand gestures</span>
     </div>
 
     <div id="info-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -301,8 +400,11 @@
             activePointers: new Map(),
             pinchDistance: 0,
             pinchZoom: 0.8,
+            pinchCenterX: 0,
+            pinchCenterY: 0,
             justDragged: false,
-            rotationPaused: false
+            rotationPaused: false,
+            twist: 0
         };
 
         function init() {
@@ -347,16 +449,28 @@
                 dot2.setAttribute("aria-label", dot2Data.name);
                 line.setAttribute("aria-label", template.bondName);
 
+                const strand1 = document.createElement("div");
+                const strand2 = document.createElement("div");
+                strand1.className = "strand strand-a";
+                strand2.className = "strand strand-b";
+
                 fragment.append(line, dot1, dot2);
+                if (i < config.count - 1) {
+                    fragment.append(strand1, strand2);
+                }
 
                 layers.push({
                     index: i,
                     dot1,
                     dot2,
                     line,
+                    strand1,
+                    strand2,
                     dot1Style: dot1.style,
                     dot2Style: dot2.style,
                     lineStyle: line.style,
+                    strand1Style: strand1.style,
+                    strand2Style: strand2.style,
                     dot1Data,
                     dot2Data,
                     bondData: template,
@@ -364,7 +478,9 @@
                     angle: i * config.twist,
                     lastDot1Z: null,
                     lastDot2Z: null,
-                    lastLineZ: null
+                    lastLineZ: null,
+                    lastStrand1Z: null,
+                    lastStrand2Z: null
                 });
             }
 
@@ -436,6 +552,17 @@
             return zIndex;
         }
 
+        function placeSegment(style, a, b) {
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const angleDeg = Math.atan2(dy, dx) * 57.29577951308232;
+            style.transform =
+                "translate3d(" + a.x + "px, " + a.y + "px, 0) rotate(" +
+                angleDeg + "deg) scaleX(" + distance + ")";
+            return Math.min(a.opacity, b.opacity);
+        }
+
         function render() {
             const cx = Math.cos(state.rotX);
             const sx = Math.sin(state.rotX);
@@ -444,7 +571,7 @@
 
             for (let i = 0; i < layers.length; i += 1) {
                 const layer = layers[i];
-                const angle = layer.angle + state.t;
+                const angle = layer.angle + state.t + state.twist;
                 const sinA = Math.sin(angle);
                 const cosA = Math.cos(angle);
                 const x1 = sinA * config.radius;
@@ -454,25 +581,36 @@
 
                 const p1 = project(x1, layer.y, z1, cx, sx, cy, sy);
                 const p2 = project(x2, layer.y, z2, cx, sx, cy, sy);
+                layer.lastP1 = p1;
+                layer.lastP2 = p2;
 
                 layer.lastDot1Z = updateObject(layer.dot1Style, p1, layer.lastDot1Z);
                 layer.lastDot2Z = updateObject(layer.dot2Style, p2, layer.lastDot2Z);
 
-                const dx = p2.x - p1.x;
-                const dy = p2.y - p1.y;
-                const distance = Math.sqrt(dx * dx + dy * dy);
-                const angleDeg = Math.atan2(dy, dx) * 57.29577951308232;
-                const lineOpacity = Math.min(p1.opacity, p2.opacity) * 0.5;
+                const lineOpacity = placeSegment(layer.lineStyle, p1, p2) * 0.5;
                 const lineZ = Math.floor(Math.min(p1.scale, p2.scale) * 100) - 1;
 
-                layer.lineStyle.transform =
-                    "translate3d(" + p1.x + "px, " + p1.y + "px, 0) rotate(" +
-                    angleDeg + "deg) scaleX(" + distance + ")";
                 layer.lineStyle.opacity = lineOpacity;
 
                 if (layer.lastLineZ !== lineZ) {
                     layer.lineStyle.zIndex = String(lineZ);
                     layer.lastLineZ = lineZ;
+                }
+
+                if (i > 0) {
+                    const prev = layers[i - 1];
+                    prev.strand1Style.opacity = placeSegment(prev.strand1Style, prev.lastP1, p1) * 0.85;
+                    const strand1Z = Math.floor(Math.min(prev.lastP1.scale, p1.scale) * 100) - 2;
+                    if (prev.lastStrand1Z !== strand1Z) {
+                        prev.strand1Style.zIndex = String(strand1Z);
+                        prev.lastStrand1Z = strand1Z;
+                    }
+                    prev.strand2Style.opacity = placeSegment(prev.strand2Style, prev.lastP2, p2) * 0.85;
+                    const strand2Z = Math.floor(Math.min(prev.lastP2.scale, p2.scale) * 100) - 2;
+                    if (prev.lastStrand2Z !== strand2Z) {
+                        prev.strand2Style.zIndex = String(strand2Z);
+                        prev.lastStrand2Z = strand2Z;
+                    }
                 }
             }
 
@@ -530,6 +668,7 @@
             state.panX = 0;
             state.panY = 0;
             state.zoom = 0.8;
+            state.twist = 0;
             render();
         }
 
@@ -601,6 +740,8 @@
                     first.y - second.y
                 );
                 state.pinchZoom = state.zoom;
+                state.pinchCenterX = (first.x + second.x) / 2;
+                state.pinchCenterY = (first.y + second.y) / 2;
             }
         });
 
@@ -621,6 +762,12 @@
                     first.x - second.x,
                     first.y - second.y
                 );
+                const centerX = (first.x + second.x) / 2;
+                const centerY = (first.y + second.y) / 2;
+                state.panX += centerX - state.pinchCenterX;
+                state.panY += centerY - state.pinchCenterY;
+                state.pinchCenterX = centerX;
+                state.pinchCenterY = centerY;
 
                 if (state.pinchDistance > 0) {
                     const ratio = distance / state.pinchDistance;
@@ -741,7 +888,296 @@
             }
         });
 
+        let gestureAnchor = null;
+
+        function applyGestureOutput(output) {
+            const status = document.getElementById("gesture-status");
+            if (status) {
+                const label = output.state === "held" ? "Held" : output.state === "locked" ? "Locked" : "Free";
+                status.textContent = "Gesture: " + label + ". Hands are processed locally on this device.";
+            }
+
+            if (output.state === "held" && output.midpoint) {
+                const rect = viewport.getBoundingClientRect();
+                if (!gestureAnchor) {
+                    gestureAnchor = {
+                        x: output.midpoint.x,
+                        y: output.midpoint.y,
+                        panX: state.panX,
+                        panY: state.panY,
+                        zoom: state.zoom
+                    };
+                }
+                state.panX = gestureAnchor.panX + (output.midpoint.x - gestureAnchor.x) * rect.width;
+                state.panY = gestureAnchor.panY + (output.midpoint.y - gestureAnchor.y) * rect.height;
+                state.zoom = Math.max(
+                    config.minZoom,
+                    Math.min(gestureAnchor.zoom * output.scaleFactor, config.maxZoom)
+                );
+                render();
+            } else {
+                gestureAnchor = null;
+            }
+
+            if (output.twistDelta) {
+                state.twist += output.twistDelta;
+                render();
+            }
+        }
+
+        window.DNA_GESTURES = { apply: applyGestureOutput };
+
+        (function initBackground() {
+            const bg = document.getElementById("bg-canvas");
+            if (!bg || typeof bg.getContext !== "function") return;
+            const bgCtx = bg.getContext("2d");
+            if (!bgCtx) return;
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const dots = [];
+            for (let i = 0; i < 90; i += 1) {
+                dots.push({
+                    x: Math.random(),
+                    y: Math.random(),
+                    r: 0.6 + Math.random() * 1.8,
+                    a: 0.05 + Math.random() * 0.4,
+                    drift: 0.004 + Math.random() * 0.012,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+            const orbs = [];
+            for (let i = 0; i < 9; i += 1) {
+                orbs.push({
+                    x: Math.random(),
+                    y: Math.random(),
+                    r: 20 + Math.random() * 34,
+                    a: 0.025 + Math.random() * 0.035,
+                    hue: 185 + Math.random() * 95
+                });
+            }
+            function sizeCanvas() {
+                const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+                bg.width = Math.floor(window.innerWidth * ratio);
+                bg.height = Math.floor(window.innerHeight * ratio);
+            }
+            sizeCanvas();
+            window.addEventListener("resize", sizeCanvas);
+            function paint(now) {
+                const w = bg.width;
+                const h = bg.height;
+                bgCtx.fillStyle = "#020507";
+                bgCtx.fillRect(0, 0, w, h);
+                const glow = bgCtx.createRadialGradient(w / 2, h * 0.46, 40, w / 2, h * 0.46, h * 0.62);
+                glow.addColorStop(0, "rgba(0, 190, 220, 0.16)");
+                glow.addColorStop(0.55, "rgba(90, 40, 180, 0.07)");
+                glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+                bgCtx.fillStyle = glow;
+                bgCtx.fillRect(0, 0, w, h);
+                for (const orb of orbs) {
+                    const g = bgCtx.createRadialGradient(orb.x * w, orb.y * h, 0, orb.x * w, orb.y * h, orb.r * 2);
+                    g.addColorStop(0, "hsla(" + orb.hue + ", 100%, 65%, " + orb.a + ")");
+                    g.addColorStop(1, "hsla(" + orb.hue + ", 100%, 65%, 0)");
+                    bgCtx.fillStyle = g;
+                    bgCtx.beginPath();
+                    bgCtx.arc(orb.x * w, orb.y * h, orb.r * 2, 0, Math.PI * 2);
+                    bgCtx.fill();
+                }
+                for (const dot of dots) {
+                    const px = ((dot.x + Math.sin(now * 0.0001 + dot.phase) * 0.006) % 1) * w;
+                    const py = (((dot.y - now * 0.00001 * dot.drift * 60) % 1) + 1) % 1 * h;
+                    bgCtx.globalAlpha = dot.a;
+                    bgCtx.fillStyle = "#bfefff";
+                    bgCtx.beginPath();
+                    bgCtx.arc(px, py, dot.r * 1.5, 0, Math.PI * 2);
+                    bgCtx.fill();
+                }
+                bgCtx.globalAlpha = 1;
+                if (!reduced) requestAnimationFrame(paint);
+            }
+            requestAnimationFrame(paint);
+        })();
+
         init();
+    </script>
+    <script type="module">
+        import { createGestureEngine, IDLE_OUTPUT } from "./gesture-engine.mjs";
+
+        const cameraBtn = document.getElementById("camera-btn");
+        const lockBtn = document.getElementById("lock-btn");
+        const status = document.getElementById("gesture-status");
+        const hints = document.getElementById("gesture-hints");
+        const video = document.getElementById("camera-feed");
+        const overlay = document.getElementById("hand-overlay");
+        const overlayCtx = overlay ? overlay.getContext("2d") : null;
+
+        const HAND_LINKS = [
+            [0, 1], [1, 2], [2, 3], [3, 4],
+            [0, 5], [5, 6], [6, 7], [7, 8],
+            [5, 9], [9, 10], [10, 11], [11, 12],
+            [9, 13], [13, 14], [14, 15], [15, 16],
+            [13, 17], [17, 18], [18, 19], [19, 20],
+            [0, 17]
+        ];
+
+        function drawHands(multiHandLandmarks) {
+            if (!overlayCtx) return;
+            const width = overlay.width;
+            const height = overlay.height;
+            overlayCtx.clearRect(0, 0, width, height);
+            for (const landmarks of multiHandLandmarks || []) {
+                overlayCtx.strokeStyle = "rgba(0, 243, 255, 0.85)";
+                overlayCtx.lineWidth = 2;
+                overlayCtx.beginPath();
+                for (const [a, b] of HAND_LINKS) {
+                    overlayCtx.moveTo(landmarks[a].x * width, landmarks[a].y * height);
+                    overlayCtx.lineTo(landmarks[b].x * width, landmarks[b].y * height);
+                }
+                overlayCtx.stroke();
+                overlayCtx.fillStyle = "rgba(255, 255, 255, 0.95)";
+                for (const point of landmarks) {
+                    overlayCtx.beginPath();
+                    overlayCtx.arc(point.x * width, point.y * height, 3, 0, Math.PI * 2);
+                    overlayCtx.fill();
+                }
+                overlayCtx.fillStyle = "rgba(255, 0, 255, 0.95)";
+                for (const tip of [4, 8, 12, 16, 20]) {
+                    const point = landmarks[tip];
+                    overlayCtx.beginPath();
+                    overlayCtx.arc(point.x * width, point.y * height, 4, 0, Math.PI * 2);
+                    overlayCtx.fill();
+                }
+            }
+        }
+
+        let engine = null;
+        let hands = null;
+        let stream = null;
+        let cameraOn = false;
+        let sending = false;
+
+        function setStatus(text) {
+            if (status) status.textContent = text;
+        }
+
+        function loadHandsLibrary() {
+            return new Promise((resolve, reject) => {
+                if (window.Hands) {
+                    resolve();
+                    return;
+                }
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js";
+                script.onload = resolve;
+                script.onerror = () => reject(new Error("hand tracking library failed to load"));
+                document.head.appendChild(script);
+            });
+        }
+
+        async function pump() {
+            if (!cameraOn) return;
+            if (video.readyState >= 2 && !sending) {
+                sending = true;
+                try {
+                    await hands.send({ image: video });
+                } catch {
+                    // A failed frame must not kill the loop.
+                } finally {
+                    sending = false;
+                }
+            }
+            requestAnimationFrame(pump);
+        }
+
+        async function startCamera() {
+            cameraBtn.disabled = true;
+            setStatus("Starting camera. Hands are processed locally on this device.");
+            try {
+                await loadHandsLibrary();
+                hands = new window.Hands({
+                    locateFile: (file) => "https://cdn.jsdelivr.net/npm/@mediapipe/hands/" + file
+                });
+                hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 0,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.5
+                });
+                engine = createGestureEngine();
+                hands.onResults((results) => {
+                    if (!engine) return;
+                    drawHands(results.multiHandLandmarks);
+                    const frames = (results.multiHandLandmarks || []).map((landmarks, i) => ({
+                        landmarks: landmarks.map((point) => ({ x: 1 - point.x, y: point.y, z: point.z })),
+                        handedness: results.multiHandedness && results.multiHandedness[i]
+                            ? results.multiHandedness[i].label
+                            : null
+                    }));
+                    const output = engine.update(frames, performance.now());
+                    if (lockBtn) {
+                        lockBtn.textContent = output.state === "locked" ? "Unlock position" : "Lock position";
+                    }
+                    window.DNA_GESTURES.apply(output);
+                });
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 640, height: 480 },
+                    audio: false
+                });
+                video.srcObject = stream;
+                await video.play();
+                video.hidden = false;
+                if (overlay) overlay.hidden = false;
+                cameraOn = true;
+                cameraBtn.textContent = "Disable camera";
+                if (lockBtn) lockBtn.hidden = false;
+                if (hints) hints.hidden = false;
+                setStatus("Gesture: Free. Hands are processed locally on this device.");
+                requestAnimationFrame(pump);
+            } catch (error) {
+                stopCamera();
+                setStatus("Camera unavailable: " + error.message + ". Mouse and touch controls still work.");
+            } finally {
+                cameraBtn.disabled = false;
+            }
+        }
+
+        function stopCamera() {
+            cameraOn = false;
+            if (stream) {
+                for (const track of stream.getTracks()) track.stop();
+                stream = null;
+            }
+            video.srcObject = null;
+            video.hidden = true;
+            if (overlay) {
+                overlay.hidden = true;
+                drawHands([]);
+            }
+            engine = null;
+            hands = null;
+            cameraBtn.textContent = "Enable camera";
+            if (lockBtn) lockBtn.hidden = true;
+            if (hints) hints.hidden = true;
+            window.DNA_GESTURES.apply(IDLE_OUTPUT);
+            setStatus("Hand gestures are off. Camera processing stays on your device.");
+        }
+
+        cameraBtn.addEventListener("click", () => {
+            if (cameraOn) {
+                stopCamera();
+            } else {
+                startCamera();
+            }
+        });
+
+        function manualToggleLock() {
+            if (engine) engine.toggleLock();
+        }
+
+        if (lockBtn) lockBtn.addEventListener("click", manualToggleLock);
+        document.addEventListener("keydown", (event) => {
+            if (event.key.toLowerCase() === "l" && !event.ctrlKey && !event.metaKey) {
+                manualToggleLock();
+            }
+        });
     </script>
 </body>
 </html>
