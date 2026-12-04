@@ -52,29 +52,6 @@
             perspective: 1000px;
         }
 
-        #viewport::before {
-            content: "";
-            position: absolute;
-            inset: -40%;
-            background:
-                radial-gradient(circle at 50% 50%, rgba(0, 243, 255, 0.10), rgba(191, 0, 255, 0.05) 42%, transparent 68%),
-                repeating-conic-gradient(from 0deg at 50% 50%, rgba(0, 243, 255, 0.05) 0deg 5deg, transparent 5deg 16deg);
-            -webkit-mask-image: radial-gradient(circle at 50% 50%, black 0%, transparent 72%);
-            mask-image: radial-gradient(circle at 50% 50%, black 0%, transparent 72%);
-            animation: rays-spin 160s linear infinite;
-            pointer-events: none;
-        }
-
-        @keyframes rays-spin {
-            to { transform: rotate(360deg); }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            #viewport::before {
-                animation: none;
-            }
-        }
-
         #dna-system {
             position: absolute;
             top: 50%;
