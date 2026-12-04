@@ -101,7 +101,7 @@ export function loadApp(options = {}) {
         "camera-btn",
         "lock-btn",
         "gesture-status",
-        "hand-pointer",
+        "hand-overlay",
         "camera-feed"
     ]) {
         byId[id] = new FakeElement();

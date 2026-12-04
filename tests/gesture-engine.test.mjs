@@ -84,14 +84,14 @@ test("classifies a closed hand as fist", () => {
     assert.equal(classifyHand(buildHand({ curls: POSES.fist })), "fist");
 });
 
-test("classifies index extended with others folded as point", () => {
-    assert.equal(classifyHand(buildHand({ curls: POSES.point })), "point");
+test("an index only hand is not a fist, so it cannot lock or twist", () => {
+    assert.equal(classifyHand(buildHand({ curls: POSES.point })), "other");
 });
 
 test("classification survives mirroring and scaling", () => {
     assert.equal(classifyHand(buildHand({ curls: POSES.fist, mirror: -1 })), "fist");
     assert.equal(classifyHand(buildHand({ curls: POSES.open, size: 1.6 })), "open");
-    assert.equal(classifyHand(buildHand({ curls: POSES.point, size: 0.6 })), "point");
+    assert.equal(classifyHand(buildHand({ curls: POSES.open, size: 0.6 })), "open");
 });
 
 test("measureHands reports distance and midpoint between two hands", () => {
@@ -250,30 +250,6 @@ test("no twist is reported for two hands or an open hand", () => {
     assert.equal(open.twistDelta, 0);
 });
 
-test("pointing reports the fingertip, and a quick depth dip clicks", () => {
-    const engine = createGestureEngine();
-    const hand = buildHand({ curls: POSES.point, x: 0.4, y: 0.5 });
-    let out = engine.update([hand], 0);
-    assert.ok(out.pointer, "pointer should be active while pointing");
-    assert.ok(Math.abs(out.pointer.x - hand[8].x) < 0.001);
-    assert.equal(out.click, null);
-
-    out = engine.update([buildHand({ curls: POSES.point, x: 0.4, y: 0.5, indexZ: -0.06 })], 100);
-    assert.equal(out.click, null, "the dip itself is not the click");
-    out = engine.update([hand], 200);
-    assert.ok(out.click, "returning from a quick dip should click");
-    assert.ok(Math.abs(out.click.x - hand[8].x) < 0.001);
-    assert.ok(Math.abs(out.click.y - hand[8].y) < 0.001);
-});
-
-test("a slow push toward the camera is not a click", () => {
-    const engine = createGestureEngine();
-    engine.update([buildHand({ curls: POSES.point })], 0);
-    engine.update([buildHand({ curls: POSES.point, indexZ: -0.06 })], 100);
-    const out = engine.update([buildHand({ curls: POSES.point })], 900);
-    assert.equal(out.click, null);
-});
-
 test("toggleLock locks a live hold and unlocks it again", () => {
     const engine = createGestureEngine();
     const held = feed(engine, openPair(), 0);
@@ -300,26 +276,6 @@ test("a double fist with no hold placed does not lock", () => {
     assert.equal(out.state, "free");
 });
 
-test("point and click still work while locked, with the measurement frozen", () => {
-    const engine = createGestureEngine();
-    const held = feed(engine, openPair(), 0);
-    engine.update(fistPair(), held.end + 33);
-    const locked = engine.update(fistPair(), held.end + 340);
-    assert.equal(locked.state, "locked");
-
-    feed(engine, openPair(), held.end + 400, 5);
-    const hand = buildHand({ curls: POSES.point, x: 0.4, y: 0.5 });
-    let out = engine.update([hand], held.end + 600);
-    assert.equal(out.state, "locked");
-    assert.ok(out.pointer, "pointer should stay live while locked");
-    out = engine.update([buildHand({ curls: POSES.point, x: 0.4, y: 0.5, indexZ: -0.06 })], held.end + 700);
-    assert.equal(out.click, null);
-    out = engine.update([hand], held.end + 800);
-    assert.ok(out.click, "a quick dip should click while locked");
-    assert.equal(out.state, "locked");
-    assert.equal(out.distance, locked.distance, "distance should stay frozen");
-});
-
 test("two flat palms do not form a hold, only cupped hands do", () => {
     const flatPair = [
         buildHand({ curls: POSES.flat }),
@@ -330,6 +286,40 @@ test("two flat palms do not form a hold, only cupped hands do", () => {
     assert.equal(out.state, "free");
     assert.equal(classifyHand(buildHand({ curls: POSES.flat })), "flat");
     assert.equal(classifyHand(buildHand({ curls: POSES.open })), "open");
+});
+
+test("twisting one fist while the other hand holds keeps the hold and rotates", () => {
+    const engine = createGestureEngine();
+    const formed = feed(engine, openPair(0.35, 0.65), 0, 15);
+    let now = formed.end;
+    let total = 0;
+    for (let i = 1; i <= 10; i += 1) {
+        now += 33;
+        const out = engine.update([
+            buildHand({ x: 0.35, y: 0.6, curls: POSES.open }),
+            buildHand({ x: 0.65, y: 0.6, curls: POSES.fist, mirror: -1, rotateDeg: i * 8 })
+        ], now);
+        assert.equal(out.state, "held", "the hold should survive one hand fisting");
+        assert.ok(Math.abs(out.midpoint.x - 0.5) < 0.01, "the carry should stay frozen while twisting");
+        assert.ok(Math.abs(out.scaleFactor - 1) < 0.01, "the scale should stay frozen while twisting");
+        total += out.twistDelta;
+    }
+    assert.ok(total > 0.9, "twist should accumulate most of the 80 degree turn, got " + total.toFixed(2));
+});
+
+test("a carry jump is tracked within six frames", () => {
+    const engine = createGestureEngine();
+    const formed = feed(engine, openPair(0.35, 0.65), 0, 15);
+    let now = formed.end;
+    let out = null;
+    for (let i = 0; i < 6; i += 1) {
+        now += 33;
+        out = engine.update(openPair(0.55, 0.85), now);
+    }
+    assert.ok(
+        Math.abs(out.midpoint.x - 0.7) < 0.05,
+        "midpoint should nearly reach the carried position, got " + out.midpoint.x.toFixed(3)
+    );
 });
 
 test("hand jitter is filtered out of the held distance", () => {

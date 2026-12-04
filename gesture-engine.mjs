@@ -39,7 +39,7 @@ export function classifyHand(landmarks) {
     const folded = states.filter((s) => s === "folded").length;
     const [index, middle, ring, pinky] = states;
     if (index !== "folded" && middle === "folded" && ring === "folded" && pinky === "folded") {
-        return "point";
+        return "other";
     }
     if (folded >= 3) return "fist";
     if (folded === 0) {
@@ -70,9 +70,7 @@ export const IDLE_OUTPUT = {
     distance: null,
     midpoint: null,
     scaleFactor: 1,
-    twistDelta: 0,
-    pointer: null,
-    click: null
+    twistDelta: 0
 };
 
 class OneEuroFilter {
@@ -136,9 +134,6 @@ export function createGestureEngine(options = {}) {
     let missingSince = null;
     let lastTwistAngle = null;
     let smoothedTwist = 0;
-    let zBaseline = null;
-    let dipping = false;
-    let dipStart = 0;
 
     function matchSlots(frames) {
         const pairs = [];
@@ -187,33 +182,14 @@ export function createGestureEngine(options = {}) {
         }
     }
 
-    function lockedOutput(pointer = null, click = null) {
+    function lockedOutput() {
         return {
             state,
             distance: frozen ? frozen.distance : null,
             midpoint: frozen ? frozen.midpoint : null,
             scaleFactor: frozen ? frozen.scaleFactor : 1,
-            twistDelta: 0,
-            pointer,
-            click
+            twistDelta: 0
         };
-    }
-
-    function trackPoint(landmarks, now) {
-        const tip = landmarks[8];
-        let click = null;
-        if (zBaseline === null) zBaseline = tip.z;
-        if (!dipping && tip.z < zBaseline - 0.035) {
-            dipping = true;
-            dipStart = now;
-        } else if (dipping && tip.z > zBaseline - 0.015) {
-            if (now - dipStart <= 500) click = { x: tip.x, y: tip.y };
-            dipping = false;
-        } else if (dipping && now - dipStart > 600) {
-            dipping = false;
-        }
-        if (!dipping) zBaseline += (tip.z - zBaseline) * 0.05;
-        return { pointer: { x: tip.x, y: tip.y }, click };
     }
 
     function update(hands, now) {
@@ -247,17 +223,7 @@ export function createGestureEngine(options = {}) {
                 smoothed = null;
             });
             if (state === "locked") {
-                let pointer = null;
-                let click = null;
-                if (singleSlot !== null && poses[singleSlot] === "point") {
-                    const tracked = trackPoint(slots[singleSlot].landmarks, now);
-                    pointer = tracked.pointer;
-                    click = tracked.click;
-                } else {
-                    zBaseline = null;
-                    dipping = false;
-                }
-                return lockedOutput(pointer, click);
+                return lockedOutput();
             }
         }
 
@@ -303,38 +269,27 @@ export function createGestureEngine(options = {}) {
         }
 
         let twistDelta = 0;
-        let pointer = null;
-        let click = null;
-        if (state === "free" && singleSlot !== null) {
-            const landmarks = slots[singleSlot].landmarks;
-            const pose = poses[singleSlot];
-            if (pose === "fist") {
-                const angle = Math.atan2(landmarks[9].y - landmarks[0].y, landmarks[9].x - landmarks[0].x);
-                if (lastTwistAngle !== null) {
-                    let raw = angle - lastTwistAngle;
-                    while (raw > Math.PI) raw -= 2 * Math.PI;
-                    while (raw < -Math.PI) raw += 2 * Math.PI;
-                    smoothedTwist += (raw - smoothedTwist) * 0.5;
-                    twistDelta = smoothedTwist;
-                }
-                lastTwistAngle = angle;
-            } else {
-                lastTwistAngle = null;
-                smoothedTwist = 0;
+        let twistSlot = null;
+        if (state === "held" && bothPresent) {
+            if (poses[0] === "fist" && poses[1] === "open") twistSlot = 0;
+            if (poses[1] === "fist" && poses[0] === "open") twistSlot = 1;
+        } else if (state === "free" && singleSlot !== null && poses[singleSlot] === "fist") {
+            twistSlot = singleSlot;
+        }
+        if (twistSlot !== null) {
+            const landmarks = slots[twistSlot].landmarks;
+            const angle = Math.atan2(landmarks[9].y - landmarks[0].y, landmarks[9].x - landmarks[0].x);
+            if (lastTwistAngle !== null) {
+                let raw = angle - lastTwistAngle;
+                while (raw > Math.PI) raw -= 2 * Math.PI;
+                while (raw < -Math.PI) raw += 2 * Math.PI;
+                smoothedTwist += (raw - smoothedTwist) * 0.5;
+                twistDelta = smoothedTwist;
             }
-            if (pose === "point") {
-                const tracked = trackPoint(landmarks, now);
-                pointer = tracked.pointer;
-                click = tracked.click;
-            } else {
-                zBaseline = null;
-                dipping = false;
-            }
+            lastTwistAngle = angle;
         } else {
             lastTwistAngle = null;
             smoothedTwist = 0;
-            zBaseline = null;
-            dipping = false;
         }
 
         return {
@@ -342,9 +297,7 @@ export function createGestureEngine(options = {}) {
             distance: smoothed ? smoothed.distance : null,
             midpoint: smoothed ? smoothed.midpoint : null,
             scaleFactor: smoothed && referenceDistance ? clamp(smoothed.distance / referenceDistance, 0.5, 2) : 1,
-            twistDelta,
-            pointer,
-            click
+            twistDelta
         };
     }
 

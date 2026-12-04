@@ -26,7 +26,11 @@
         }
 
         body {
-            background: var(--bg-color);
+            background:
+                radial-gradient(900px 620px at 78% 18%, rgba(191, 0, 255, 0.16), transparent 60%),
+                radial-gradient(1000px 720px at 18% 85%, rgba(0, 243, 255, 0.12), transparent 60%),
+                radial-gradient(700px 700px at 50% 45%, rgba(0, 120, 160, 0.10), transparent 65%),
+                var(--bg-color);
             color: white;
             font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             user-select: none;
@@ -48,6 +52,29 @@
             perspective: 1000px;
         }
 
+        #viewport::before {
+            content: "";
+            position: absolute;
+            inset: -40%;
+            background:
+                radial-gradient(circle at 50% 50%, rgba(0, 243, 255, 0.10), rgba(191, 0, 255, 0.05) 42%, transparent 68%),
+                repeating-conic-gradient(from 0deg at 50% 50%, rgba(0, 243, 255, 0.05) 0deg 5deg, transparent 5deg 16deg);
+            -webkit-mask-image: radial-gradient(circle at 50% 50%, black 0%, transparent 72%);
+            mask-image: radial-gradient(circle at 50% 50%, black 0%, transparent 72%);
+            animation: rays-spin 160s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes rays-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #viewport::before {
+                animation: none;
+            }
+        }
+
         #dna-system {
             position: absolute;
             top: 50%;
@@ -66,9 +93,36 @@
             border: 4px solid transparent;
             border-radius: 50%;
             background-clip: padding-box;
-            box-shadow: 0 0 15px 2px currentColor;
+            background-image:
+                radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 46%),
+                radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.20), rgba(0, 0, 0, 0.30) 80%);
+            box-shadow:
+                inset -3px -4px 6px rgba(0, 0, 0, 0.40),
+                inset 2px 3px 5px rgba(255, 255, 255, 0.25),
+                0 0 15px 2px currentColor;
             cursor: pointer;
             will-change: transform, opacity;
+        }
+
+        .strand {
+            position: absolute;
+            width: 1px;
+            height: 5px;
+            margin-top: -2.5px;
+            border-radius: 3px;
+            transform-origin: 0 50%;
+            pointer-events: none;
+            will-change: transform, opacity;
+        }
+
+        .strand-a {
+            background: linear-gradient(to bottom, #eec2ff, #bf00ff 45%, #4b0070);
+            box-shadow: 0 0 9px 1px rgba(191, 0, 255, 0.55);
+        }
+
+        .strand-b {
+            background: linear-gradient(to bottom, #c2fbff, #00f3ff 45%, #00586e);
+            box-shadow: 0 0 9px 1px rgba(0, 243, 255, 0.55);
         }
 
         .connector {
@@ -157,18 +211,21 @@
             z-index: 500;
         }
 
-        #hand-pointer {
-            position: absolute;
-            width: 14px;
-            height: 14px;
-            margin-left: -7px;
-            margin-top: -7px;
-            border: 2px solid var(--neon-blue);
-            border-radius: 50%;
-            box-shadow: 0 0 10px 1px rgba(0, 243, 255, 0.6);
+        #hand-overlay {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            width: 160px;
+            height: 120px;
+            border-radius: 10px;
+            transform: scaleX(-1);
             pointer-events: none;
-            opacity: 0;
-            z-index: 600;
+            z-index: 501;
+        }
+
+        #hud-help {
+            display: block;
+            margin-top: 10px;
         }
 
         #info-card {
@@ -263,19 +320,19 @@
 <body>
     <div id="viewport">
         <div id="dna-system" aria-label="Interactive DNA model"></div>
-        <div id="hand-pointer" aria-hidden="true"></div>
     </div>
 
     <video id="camera-feed" playsinline muted hidden></video>
+    <canvas id="hand-overlay" width="320" height="240" hidden></canvas>
 
     <div id="hud">
-        Drag to rotate · Right drag to pan · Scroll to zoom · + / - to zoom · R to reset · Select dots or lines for details · Enable camera for hand gestures
-        <button id="pause-btn" type="button" title="Pause rotation">Pause</button>
         <button id="reset-btn" type="button" title="Reset view (R)">Reset view</button>
+        <button id="pause-btn" type="button" title="Pause rotation">Pause</button>
         <button id="camera-btn" type="button" title="Toggle camera hand gestures">Enable camera</button>
         <button id="lock-btn" type="button" title="Lock the helix position (L)" hidden>Lock position</button>
         <span id="gesture-status" role="status">Hand gestures are off. Camera processing stays on your device.</span>
-        <span id="gesture-hints" hidden>Two cupped hands: hold and carry · Two fists: lock or unlock · One fist, twist: rotate · One finger, point and tap: inspect a bond</span>
+        <span id="gesture-hints" hidden>Two cupped hands: hold and carry · Twist one fist while holding: rotate · Two fists: lock or unlock</span>
+        <span id="hud-help">Drag to rotate · Right drag to pan · Scroll to zoom · + / - to zoom · R to reset · Select dots or lines for details · Enable camera for hand gestures</span>
     </div>
 
     <div id="info-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -403,16 +460,28 @@
                 dot2.setAttribute("aria-label", dot2Data.name);
                 line.setAttribute("aria-label", template.bondName);
 
+                const strand1 = document.createElement("div");
+                const strand2 = document.createElement("div");
+                strand1.className = "strand strand-a";
+                strand2.className = "strand strand-b";
+
                 fragment.append(line, dot1, dot2);
+                if (i < config.count - 1) {
+                    fragment.append(strand1, strand2);
+                }
 
                 layers.push({
                     index: i,
                     dot1,
                     dot2,
                     line,
+                    strand1,
+                    strand2,
                     dot1Style: dot1.style,
                     dot2Style: dot2.style,
                     lineStyle: line.style,
+                    strand1Style: strand1.style,
+                    strand2Style: strand2.style,
                     dot1Data,
                     dot2Data,
                     bondData: template,
@@ -420,7 +489,9 @@
                     angle: i * config.twist,
                     lastDot1Z: null,
                     lastDot2Z: null,
-                    lastLineZ: null
+                    lastLineZ: null,
+                    lastStrand1Z: null,
+                    lastStrand2Z: null
                 });
             }
 
@@ -492,6 +563,17 @@
             return zIndex;
         }
 
+        function placeSegment(style, a, b) {
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const angleDeg = Math.atan2(dy, dx) * 57.29577951308232;
+            style.transform =
+                "translate3d(" + a.x + "px, " + a.y + "px, 0) rotate(" +
+                angleDeg + "deg) scaleX(" + distance + ")";
+            return Math.min(a.opacity, b.opacity);
+        }
+
         function render() {
             const cx = Math.cos(state.rotX);
             const sx = Math.sin(state.rotX);
@@ -516,21 +598,30 @@
                 layer.lastDot1Z = updateObject(layer.dot1Style, p1, layer.lastDot1Z);
                 layer.lastDot2Z = updateObject(layer.dot2Style, p2, layer.lastDot2Z);
 
-                const dx = p2.x - p1.x;
-                const dy = p2.y - p1.y;
-                const distance = Math.sqrt(dx * dx + dy * dy);
-                const angleDeg = Math.atan2(dy, dx) * 57.29577951308232;
-                const lineOpacity = Math.min(p1.opacity, p2.opacity) * 0.5;
+                const lineOpacity = placeSegment(layer.lineStyle, p1, p2) * 0.5;
                 const lineZ = Math.floor(Math.min(p1.scale, p2.scale) * 100) - 1;
 
-                layer.lineStyle.transform =
-                    "translate3d(" + p1.x + "px, " + p1.y + "px, 0) rotate(" +
-                    angleDeg + "deg) scaleX(" + distance + ")";
                 layer.lineStyle.opacity = lineOpacity;
 
                 if (layer.lastLineZ !== lineZ) {
                     layer.lineStyle.zIndex = String(lineZ);
                     layer.lastLineZ = lineZ;
+                }
+
+                if (i > 0) {
+                    const prev = layers[i - 1];
+                    prev.strand1Style.opacity = placeSegment(prev.strand1Style, prev.lastP1, p1) * 0.85;
+                    const strand1Z = Math.floor(Math.min(prev.lastP1.scale, p1.scale) * 100) - 2;
+                    if (prev.lastStrand1Z !== strand1Z) {
+                        prev.strand1Style.zIndex = String(strand1Z);
+                        prev.lastStrand1Z = strand1Z;
+                    }
+                    prev.strand2Style.opacity = placeSegment(prev.strand2Style, prev.lastP2, p2) * 0.85;
+                    const strand2Z = Math.floor(Math.min(prev.lastP2.scale, p2.scale) * 100) - 2;
+                    if (prev.lastStrand2Z !== strand2Z) {
+                        prev.strand2Style.zIndex = String(strand2Z);
+                        prev.lastStrand2Z = strand2Z;
+                    }
                 }
             }
 
@@ -810,36 +901,6 @@
 
         let gestureAnchor = null;
 
-        function selectAt(nx, ny) {
-            const rect = viewport.getBoundingClientRect();
-            const cx = (nx - 0.5) * rect.width;
-            const cy = (ny - 0.5) * rect.height;
-            let best = null;
-            let bestGap = 42;
-            for (const layer of layers) {
-                if (!layer.lastP1 || !layer.lastP2) continue;
-                const candidates = [
-                    { part: "dot1", x: layer.lastP1.x, y: layer.lastP1.y },
-                    { part: "dot2", x: layer.lastP2.x, y: layer.lastP2.y },
-                    {
-                        part: "bond",
-                        x: (layer.lastP1.x + layer.lastP2.x) / 2,
-                        y: (layer.lastP1.y + layer.lastP2.y) / 2
-                    }
-                ];
-                for (const candidate of candidates) {
-                    const gap = Math.hypot(candidate.x - cx, candidate.y - cy);
-                    if (gap < bestGap) {
-                        bestGap = gap;
-                        best = { layer, part: candidate.part };
-                    }
-                }
-            }
-            if (best) {
-                showDetails(best.layer, best.part);
-            }
-        }
-
         function applyGestureOutput(output) {
             const status = document.getElementById("gesture-status");
             if (status) {
@@ -873,22 +934,6 @@
                 state.twist += output.twistDelta;
                 render();
             }
-
-            const pointerEl = document.getElementById("hand-pointer");
-            if (pointerEl) {
-                if (output.pointer) {
-                    const rect = viewport.getBoundingClientRect();
-                    pointerEl.style.left = output.pointer.x * rect.width + "px";
-                    pointerEl.style.top = output.pointer.y * rect.height + "px";
-                    pointerEl.style.opacity = "1";
-                } else {
-                    pointerEl.style.opacity = "0";
-                }
-            }
-
-            if (output.click) {
-                selectAt(output.click.x, output.click.y);
-            }
         }
 
         window.DNA_GESTURES = { apply: applyGestureOutput };
@@ -903,6 +948,47 @@
         const status = document.getElementById("gesture-status");
         const hints = document.getElementById("gesture-hints");
         const video = document.getElementById("camera-feed");
+        const overlay = document.getElementById("hand-overlay");
+        const overlayCtx = overlay ? overlay.getContext("2d") : null;
+
+        const HAND_LINKS = [
+            [0, 1], [1, 2], [2, 3], [3, 4],
+            [0, 5], [5, 6], [6, 7], [7, 8],
+            [5, 9], [9, 10], [10, 11], [11, 12],
+            [9, 13], [13, 14], [14, 15], [15, 16],
+            [13, 17], [17, 18], [18, 19], [19, 20],
+            [0, 17]
+        ];
+
+        function drawHands(multiHandLandmarks) {
+            if (!overlayCtx) return;
+            const width = overlay.width;
+            const height = overlay.height;
+            overlayCtx.clearRect(0, 0, width, height);
+            for (const landmarks of multiHandLandmarks || []) {
+                overlayCtx.strokeStyle = "rgba(0, 243, 255, 0.85)";
+                overlayCtx.lineWidth = 2;
+                overlayCtx.beginPath();
+                for (const [a, b] of HAND_LINKS) {
+                    overlayCtx.moveTo(landmarks[a].x * width, landmarks[a].y * height);
+                    overlayCtx.lineTo(landmarks[b].x * width, landmarks[b].y * height);
+                }
+                overlayCtx.stroke();
+                overlayCtx.fillStyle = "rgba(255, 255, 255, 0.95)";
+                for (const point of landmarks) {
+                    overlayCtx.beginPath();
+                    overlayCtx.arc(point.x * width, point.y * height, 3, 0, Math.PI * 2);
+                    overlayCtx.fill();
+                }
+                overlayCtx.fillStyle = "rgba(255, 0, 255, 0.95)";
+                for (const tip of [4, 8, 12, 16, 20]) {
+                    const point = landmarks[tip];
+                    overlayCtx.beginPath();
+                    overlayCtx.arc(point.x * width, point.y * height, 4, 0, Math.PI * 2);
+                    overlayCtx.fill();
+                }
+            }
+        }
 
         let engine = null;
         let hands = null;
@@ -960,6 +1046,7 @@
                 engine = createGestureEngine();
                 hands.onResults((results) => {
                     if (!engine) return;
+                    drawHands(results.multiHandLandmarks);
                     const frames = (results.multiHandLandmarks || []).map((landmarks, i) => ({
                         landmarks: landmarks.map((point) => ({ x: 1 - point.x, y: point.y, z: point.z })),
                         handedness: results.multiHandedness && results.multiHandedness[i]
@@ -979,6 +1066,7 @@
                 video.srcObject = stream;
                 await video.play();
                 video.hidden = false;
+                if (overlay) overlay.hidden = false;
                 cameraOn = true;
                 cameraBtn.textContent = "Disable camera";
                 if (lockBtn) lockBtn.hidden = false;
@@ -1001,6 +1089,10 @@
             }
             video.srcObject = null;
             video.hidden = true;
+            if (overlay) {
+                overlay.hidden = true;
+                drawHands([]);
+            }
             engine = null;
             hands = null;
             cameraBtn.textContent = "Enable camera";

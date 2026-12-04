@@ -10,8 +10,6 @@ function output(overrides = {}) {
         midpoint: null,
         scaleFactor: 1,
         twistDelta: 0,
-        pointer: null,
-        click: null,
         ...overrides
     };
 }
@@ -76,33 +74,3 @@ test("a twist output rotates the helix", () => {
     );
 });
 
-test("a gesture click selects the base under the fingertip", () => {
-    const { sandbox, system, byId } = loadApp();
-    const apply = sandbox.window.DNA_GESTURES.apply;
-    const positions = dotPositions(system);
-    const target = positions[0];
-
-    apply(output({
-        click: { x: target.x / 800 + 0.5, y: target.y / 600 + 0.5 }
-    }));
-
-    assert.ok(byId["info-card"].classList.contains("active"), "the info panel should open");
-    assert.ok(
-        byId["modal-stats"].textContent.includes("Rung 1 of 35"),
-        "the panel should name the clicked rung, got " + byId["modal-stats"].textContent
-    );
-});
-
-test("the pointer output places and hides the hand cursor", () => {
-    const { sandbox, byId } = loadApp();
-    const apply = sandbox.window.DNA_GESTURES.apply;
-    const pointer = byId["hand-pointer"];
-
-    apply(output({ pointer: { x: 0.25, y: 0.5 } }));
-    assert.equal(pointer.style.left, "200px");
-    assert.equal(pointer.style.top, "300px");
-    assert.equal(pointer.style.opacity, "1");
-
-    apply(output({}));
-    assert.equal(pointer.style.opacity, "0");
-});
