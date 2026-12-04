@@ -126,29 +126,59 @@
         ctx.lineTo(last.x, last.y);
     }
 
+    function offsetPoints(points, amount) {
+        return points.map((p, i) => {
+            const prev = points[Math.max(0, i - 1)];
+            const next = points[Math.min(points.length - 1, i + 1)];
+            let dx = next.x - prev.x;
+            let dy = next.y - prev.y;
+            const len = Math.hypot(dx, dy) || 1;
+            dx /= len;
+            dy /= len;
+            return { x: p.x - dy * amount * p.scale, y: p.y + dx * amount * p.scale, scale: p.scale, z: p.z };
+        });
+    }
+
     function drawStrandRun(points, hue, front) {
         if (points.length < 2) return;
         const avgScale = points.reduce((sum, p) => sum + p.scale, 0) / points.length;
         const color = "hsl(" + hue + ", 100%, 58%)";
+        const light = "hsl(" + hue + ", 100%, 70%)";
         const passes = [
-            [13, color, front ? 0.13 : 0.07],
-            [8.5, color, front ? 0.30 : 0.16],
-            [5, color, front ? 0.90 : 0.55],
-            [2, "rgba(255, 255, 255, 0.9)", front ? 0.55 : 0.28]
+            [21, color, front ? 0.055 : 0.03],
+            [15, color, front ? 0.10 : 0.05],
+            [10, color, front ? 0.17 : 0.09],
+            [6, light, front ? 0.50 : 0.28],
+            [2.2, "rgba(255, 255, 255, 0.85)", front ? 0.50 : 0.26]
         ];
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
+        ctx.globalCompositeOperation = "lighter";
         for (let i = 0; i < passes.length; i += 1) {
             const [w, stroke, alpha] = passes[i];
             ctx.globalAlpha = alpha;
             ctx.strokeStyle = stroke;
             ctx.lineWidth = w * avgScale;
-            ctx.shadowBlur = i === 2 ? 16 * avgScale : 0;
+            ctx.shadowBlur = i === 3 ? 18 * avgScale : 0;
             ctx.shadowColor = color;
             smoothPath(points);
             ctx.stroke();
         }
         ctx.shadowBlur = 0;
+        const filaments = [
+            [3.4, hue - 22, front ? 0.55 : 0.30],
+            [-3.4, hue + 22, front ? 0.55 : 0.30],
+            [1.6, hue + 40, front ? 0.40 : 0.22],
+            [-1.6, hue - 40, front ? 0.40 : 0.22]
+        ];
+        ctx.lineWidth = 1.1 * avgScale;
+        for (const [amount, filamentHue, alpha] of filaments) {
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = "hsl(" + filamentHue + ", 100%, 72%)";
+            smoothPath(offsetPoints(points, amount));
+            ctx.stroke();
+        }
+        ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 1;
     }
 
