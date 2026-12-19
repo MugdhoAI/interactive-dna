@@ -48,6 +48,22 @@ Press Escape to close the information panel.
 
 Press R or the Reset view button to reset the camera.
 
+Use the arrow keys to rotate the helix in steps.
+
+Press the Pause button to pause or resume the rotation.
+
+## Camera hand gestures
+
+Select Enable camera to control the helix with two hands. Hand tracking runs locally in the browser, and the camera feed is never uploaded. Camera mode loads the MediaPipe Hands library from a CDN, so it needs a network connection the first time it starts. Mouse, touch, and keyboard controls work without it.
+
+Hold two cupped open hands up to grab the helix. Move them together to carry it, and spread them apart or bring them closer to scale it.
+
+While holding, twist one fist to rotate the helix. A single fist on its own also twists it.
+
+Hold two fists for a moment, or press L or the Lock position button, to lock the helix in place. Repeat the same gesture to unlock it.
+
+Select Disable camera to stop the camera and return to the regular controls.
+
 ## Optimization work
 
 Option B focuses on improving the existing implementation without replacing its visual identity or introducing a rendering framework.
@@ -104,13 +120,13 @@ No build step or dependency installation is required.
 
 ## Tests
 
-Interaction regression tests live in tests/interaction.test.mjs and use only the Node.js built in test runner, so there are still no dependencies to install.
+Tests live in the tests folder and use only the Node.js built in test runner, so there are still no dependencies to install.
 
-Run them with Node.js 18 or later:
+Run all three suites with Node.js 18 or later:
 
-    node --test tests/interaction.test.mjs
+    node --test tests/gesture-engine.test.mjs tests/gesture-wiring.test.mjs tests/interaction.test.mjs
 
-The tests cover the interaction fixes and features: wheel zoom now repaints immediately, which matters when reduced motion stops the animation loop, and ending a pinch resyncs the remaining pointer position so the view does not jump when single pointer dragging resumes. They also cover keyboard zoom and its limits, the Reset view button, wheel zoom keeping the point under the cursor in place, rung numbers in the information panel, rotation pausing while the panel is open, and the helix structure of 35 rungs with two bases and one bond each.
+The interaction tests cover wheel zoom repainting immediately, which matters when reduced motion stops the animation loop, pinch handling, keyboard zoom and arrow key rotation, the Reset view and Pause buttons, rung numbers in the information panel, rotation pausing while the panel is open, and the helix structure of 35 rungs with two bases and one bond each. The gesture tests cover hand classification, the two hand hold, carry and scale, fist twist, double fist locking, hand loss grace, and the wiring from gesture output to the helix.
 
 ## Project status
 
