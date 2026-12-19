@@ -399,3 +399,19 @@ test("arrow keys rotate the view and opposite arrows undo each other", () => {
         "opposite arrows should return to the starting view"
     );
 });
+
+test("wheel zoom normalizes line based scrolling", () => {
+    const lineApp = loadApp();
+    lineApp.viewport.dispatch("wheel", { deltaY: -3, deltaMode: 1, preventDefault() {} });
+    const lineScales = dotScales(lineApp.system);
+
+    const pixelApp = loadApp();
+    pixelApp.viewport.dispatch("wheel", { deltaY: -48, deltaMode: 0, preventDefault() {} });
+    const pixelScales = dotScales(pixelApp.system);
+
+    assert.deepEqual(
+        lineScales.map((scale) => scale.toFixed(6)),
+        pixelScales.map((scale) => scale.toFixed(6)),
+        "3 lines of wheel scroll should zoom like 48 pixels"
+    );
+});

@@ -847,9 +847,11 @@
             const cursorX = clientX - (rect.left + rect.width / 2);
             const cursorY = clientY - (rect.top + rect.height / 2);
             const oldZoom = state.zoom;
+            const deltaScale = event.deltaMode === 1 ? 16
+                : event.deltaMode === 2 ? rect.height : 1;
             const newZoom = Math.max(
                 config.minZoom,
-                Math.min(state.zoom - event.deltaY * 0.001, config.maxZoom)
+                Math.min(state.zoom - event.deltaY * deltaScale * 0.001, config.maxZoom)
             );
             const ratio = newZoom / oldZoom;
             state.panX = cursorX - (cursorX - state.panX) * ratio;
