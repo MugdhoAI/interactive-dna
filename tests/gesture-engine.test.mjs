@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { classifyHand, createGestureEngine, measureHands } from "../gesture-engine.mjs";
+import { classifyHand, createGestureEngine, IDLE_OUTPUT, measureHands } from "../gesture-engine.mjs";
 
 const FINGER_MCP = [
     [-0.048, -0.088],
@@ -357,4 +357,22 @@ test("a deliberate widen is tracked within a dozen frames", () => {
         out.scaleFactor > 1.8,
         "scale should nearly reach the doubled width within 12 frames, got " + out.scaleFactor
     );
+});
+
+test("invalid timing options fall back to the defaults", () => {
+    const engine = createGestureEngine({ lockHoldMs: -100, graceMs: Number.NaN });
+    const held = feed(engine, openPair(), 0);
+    let out = engine.update(fistPair(), held.end + 33);
+    out = engine.update(fistPair(), held.end + 200);
+    assert.equal(out.state, "held", "a negative lock hold should not lock instantly");
+    out = engine.update(fistPair(), held.end + 340);
+    assert.equal(out.state, "locked", "the default 300ms lock hold should apply");
+});
+
+test("the idle output cannot be mutated by a consumer", () => {
+    assert.ok(Object.isFrozen(IDLE_OUTPUT));
+    assert.throws(() => {
+        IDLE_OUTPUT.state = "held";
+    }, TypeError);
+    assert.equal(IDLE_OUTPUT.state, "free");
 });

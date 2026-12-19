@@ -65,13 +65,13 @@ export function measureHands(handA, handB) {
     };
 }
 
-export const IDLE_OUTPUT = {
+export const IDLE_OUTPUT = Object.freeze({
     state: "free",
     distance: null,
     midpoint: null,
     scaleFactor: 1,
     twistDelta: 0
-};
+});
 
 class OneEuroFilter {
     constructor(minCutoff, beta, dCutoff) {
@@ -116,10 +116,21 @@ function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
 }
 
+function validOption(value, fallback, allowZero = false) {
+    const valid = typeof value === "number" && Number.isFinite(value)
+        && (allowZero ? value >= 0 : value > 0);
+    return valid ? value : fallback;
+}
+
 export function createGestureEngine(options = {}) {
-    const lockHoldMs = options.lockHoldMs ?? 300;
-    const graceMs = options.graceMs ?? 500;
-    const oneEuro = { minCutoff: 1.2, beta: 0.5, dCutoff: 1.0, ...(options.oneEuro || {}) };
+    const lockHoldMs = validOption(options.lockHoldMs, 300, true);
+    const graceMs = validOption(options.graceMs, 500, true);
+    const merged = { minCutoff: 1.2, beta: 0.5, dCutoff: 1.0, ...(options.oneEuro || {}) };
+    const oneEuro = {
+        minCutoff: validOption(merged.minCutoff, 1.2),
+        beta: validOption(merged.beta, 0.5, true),
+        dCutoff: validOption(merged.dCutoff, 1.0)
+    };
     const distanceFilter = new OneEuroFilter(oneEuro.minCutoff, oneEuro.beta, oneEuro.dCutoff);
     const midXFilter = new OneEuroFilter(oneEuro.minCutoff, oneEuro.beta, oneEuro.dCutoff);
     const midYFilter = new OneEuroFilter(oneEuro.minCutoff, oneEuro.beta, oneEuro.dCutoff);
