@@ -321,7 +321,7 @@
         <button id="lock-btn" type="button" title="Lock the helix position (L)" hidden>Lock position</button>
         <span id="gesture-status" role="status">Hand gestures are off. Camera processing stays on your device.</span>
         <span id="gesture-hints" hidden>Two cupped hands: hold and carry · Twist one fist while holding: rotate · Two fists: lock or unlock</span>
-        <span id="hud-help">Drag to rotate · Right drag to pan · Scroll to zoom · + / - to zoom · R to reset · Select dots or lines for details · Enable camera for hand gestures</span>
+        <span id="hud-help">Drag to rotate · Arrow keys to rotate · Right drag to pan · Scroll to zoom · + / - to zoom · R to reset · Select dots or lines for details · Enable camera for hand gestures</span>
     </div>
 
     <div id="info-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -879,6 +879,23 @@
 
             if (event.key.toLowerCase() === "r" && !event.ctrlKey && !event.metaKey) {
                 resetView();
+            }
+
+            if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+                const step = 0.15;
+                if (event.key === "ArrowRight") {
+                    state.rotY += step;
+                } else if (event.key === "ArrowLeft") {
+                    state.rotY -= step;
+                } else if (event.key === "ArrowUp") {
+                    state.rotX += step;
+                } else if (event.key === "ArrowDown") {
+                    state.rotX -= step;
+                } else {
+                    return;
+                }
+                event.preventDefault();
+                render();
             }
         });
 

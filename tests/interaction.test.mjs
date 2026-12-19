@@ -373,3 +373,29 @@ test("resuming rotation while the info panel is open does not restart it", () =>
     doc.dispatch("keydown", { key: "Escape" });
     assert.equal(frameCalls.requested, 2, "closing the panel should resume rotation");
 });
+
+test("arrow keys rotate the view and opposite arrows undo each other", () => {
+    const { system, doc } = loadApp();
+    const before = dotPositions(system);
+    let prevented = 0;
+    const key = (name) => ({ key: name, preventDefault() { prevented += 1; } });
+
+    doc.dispatch("keydown", key("ArrowRight"));
+    doc.dispatch("keydown", key("ArrowUp"));
+    const rotated = dotPositions(system);
+    assert.ok(
+        rotated.some((pos, index) =>
+            Math.hypot(pos.x - before[index].x, pos.y - before[index].y) > 3),
+        "arrow keys should rotate the helix"
+    );
+    assert.equal(prevented, 2, "arrow keys should not scroll the page");
+
+    doc.dispatch("keydown", key("ArrowLeft"));
+    doc.dispatch("keydown", key("ArrowDown"));
+    const restored = dotPositions(system);
+    assert.deepEqual(
+        restored.map((pos) => [pos.x.toFixed(6), pos.y.toFixed(6)]),
+        before.map((pos) => [pos.x.toFixed(6), pos.y.toFixed(6)]),
+        "opposite arrows should return to the starting view"
+    );
+});
