@@ -415,3 +415,33 @@ test("wheel zoom normalizes line based scrolling", () => {
         "3 lines of wheel scroll should zoom like 48 pixels"
     );
 });
+
+test("lifting a third pointer does not make the pinch jump", () => {
+    const { system, viewport } = loadApp();
+
+    viewport.dispatch("pointerdown", pointerEvent(viewport, 1, 100, 100));
+    viewport.dispatch("pointerdown", pointerEvent(viewport, 2, 200, 100));
+    viewport.dispatch("pointermove", pointerEvent(viewport, 1, 50, 100));
+    viewport.dispatch("pointermove", pointerEvent(viewport, 2, 250, 100));
+
+    viewport.dispatch("pointerdown", pointerEvent(viewport, 3, 400, 400));
+    viewport.dispatch("pointermove", pointerEvent(viewport, 1, 0, 100));
+    viewport.dispatch("pointermove", pointerEvent(viewport, 2, 300, 100));
+    viewport.dispatch("pointerup", pointerEvent(viewport, 3, 400, 400));
+
+    const before = dotPositions(system);
+    viewport.dispatch("pointermove", pointerEvent(viewport, 1, 1, 100));
+    const after = dotPositions(system);
+
+    let maxMove = 0;
+    for (let i = 0; i < before.length; i += 1) {
+        maxMove = Math.max(
+            maxMove,
+            Math.hypot(after[i].x - before[i].x, after[i].y - before[i].y)
+        );
+    }
+    assert.ok(
+        maxMove < 3,
+        "a 1px pinch move after a third pointer lifts should stay small, got " + maxMove
+    );
+});

@@ -816,7 +816,18 @@
         function finishPointer(event) {
             state.activePointers.delete(event.pointerId);
 
-            if (state.activePointers.size < 2) {
+            if (state.activePointers.size === 2) {
+                const points = state.activePointers.values();
+                const first = points.next().value;
+                const second = points.next().value;
+                state.pinchDistance = Math.hypot(
+                    first.x - second.x,
+                    first.y - second.y
+                );
+                state.pinchZoom = state.zoom;
+                state.pinchCenterX = (first.x + second.x) / 2;
+                state.pinchCenterY = (first.y + second.y) / 2;
+            } else if (state.activePointers.size < 2) {
                 state.pinchDistance = 0;
             }
 
