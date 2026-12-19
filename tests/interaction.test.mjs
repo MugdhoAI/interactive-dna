@@ -347,3 +347,29 @@ test("ending a pinch does not make the remaining pointer jump", () => {
         "a 1px move after a pinch should move dots by less than 3px, got " + maxMove
     );
 });
+
+test("resuming rotation while the info panel is open does not restart it", () => {
+    const { system, modal, doc, pauseBtn, frameCalls } = loadApp({ reducedMotion: false });
+    const dot = system.children.find((child) => child.className === "nucleotide");
+    system.dispatch("click", { target: dot });
+    assert.ok(modal.classList.contains("active"));
+    assert.equal(frameCalls.cancelled, 1);
+
+    pauseBtn.dispatch("click", {});
+    pauseBtn.dispatch("click", {});
+    assert.equal(
+        frameCalls.requested,
+        1,
+        "Resume should not restart rotation while the panel is open"
+    );
+
+    doc.dispatch("visibilitychange", {});
+    assert.equal(
+        frameCalls.requested,
+        1,
+        "becoming visible should not restart rotation while the panel is open"
+    );
+
+    doc.dispatch("keydown", { key: "Escape" });
+    assert.equal(frameCalls.requested, 2, "closing the panel should resume rotation");
+});

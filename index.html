@@ -404,6 +404,7 @@
             pinchCenterY: 0,
             justDragged: false,
             rotationPaused: false,
+            modalOpen: false,
             twist: 0
         };
 
@@ -513,11 +514,13 @@
             document.getElementById("modal-desc").textContent = description;
             document.getElementById("modal-stats").textContent = stats;
             modal.classList.add("active");
+            state.modalOpen = true;
             stopAnimation();
         }
 
         function closeModal() {
             modal.classList.remove("active");
+            state.modalOpen = false;
             startAnimation();
         }
 
@@ -630,7 +633,7 @@
         }
 
         function startAnimation() {
-            if (state.rotationPaused || reducedMotion || document.hidden || state.animationFrame) {
+            if (state.rotationPaused || state.modalOpen || reducedMotion || document.hidden || state.animationFrame) {
                 render();
                 return;
             }
