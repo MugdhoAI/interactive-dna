@@ -74,3 +74,30 @@ test("a twist output rotates the helix", () => {
     );
 });
 
+
+test("resetting the view clears the gesture anchor", () => {
+    const { sandbox, system, resetBtn } = loadApp();
+    const apply = sandbox.window.DNA_GESTURES.apply;
+    const initial = dotPositions(system);
+
+    apply(output({ state: "held", midpoint: { x: 0.5, y: 0.55 }, scaleFactor: 1 }));
+    apply(output({ state: "held", midpoint: { x: 0.6, y: 0.55 }, scaleFactor: 1.5 }));
+    const carried = dotPositions(system);
+    assert.ok(
+        carried.some((pos, index) =>
+            Math.hypot(pos.x - initial[index].x, pos.y - initial[index].y) > 3),
+        "the held output should carry the helix first"
+    );
+
+    resetBtn.dispatch("click", {});
+    apply(output({ state: "held", midpoint: { x: 0.6, y: 0.55 }, scaleFactor: 1.5 }));
+    const after = dotPositions(system);
+    for (let i = 0; i < initial.length; i += 1) {
+        assert.ok(
+            Math.abs(after[i].x - initial[i].x * 1.5) < 0.01 &&
+            Math.abs(after[i].y - initial[i].y * 1.5) < 0.01,
+            "dot " + i + " should scale about the reset center with no pan, got (" +
+            after[i].x + ", " + after[i].y + ")"
+        );
+    }
+});
