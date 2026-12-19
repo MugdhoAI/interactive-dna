@@ -316,7 +316,7 @@
 
     <div id="hud">
         <button id="reset-btn" type="button" title="Reset view (R)">Reset view</button>
-        <button id="pause-btn" type="button" title="Pause rotation">Pause</button>
+        <button id="pause-btn" type="button" title="Pause rotation" aria-pressed="false">Pause</button>
         <button id="camera-btn" type="button" title="Toggle camera hand gestures">Enable camera</button>
         <button id="lock-btn" type="button" title="Lock the helix position (L)" hidden>Lock position</button>
         <span id="gesture-status" role="status">Hand gestures are off. Camera processing stays on your device.</span>
@@ -656,6 +656,7 @@
             if (pauseBtn) {
                 pauseBtn.textContent = state.rotationPaused ? "Resume" : "Pause";
                 pauseBtn.title = state.rotationPaused ? "Resume rotation" : "Pause rotation";
+                pauseBtn.setAttribute("aria-pressed", String(state.rotationPaused));
             }
 
             if (state.rotationPaused) {

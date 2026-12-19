@@ -445,3 +445,17 @@ test("lifting a third pointer does not make the pinch jump", () => {
         "a 1px pinch move after a third pointer lifts should stay small, got " + maxMove
     );
 });
+
+test("Pause button exposes its pressed state", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    assert.ok(
+        html.includes('aria-pressed="false"'),
+        "the pause button should start unpressed"
+    );
+
+    const { pauseBtn } = loadApp();
+    pauseBtn.dispatch("click", {});
+    assert.equal(pauseBtn.attributes["aria-pressed"], "true");
+    pauseBtn.dispatch("click", {});
+    assert.equal(pauseBtn.attributes["aria-pressed"], "false");
+});
