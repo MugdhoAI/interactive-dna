@@ -480,3 +480,23 @@ test("base and bond labels name their rung so repeated bases stay distinct", () 
     assert.equal(new Set(dotLabels).size, dotLabels.length, "base labels should be unique across rungs");
     assert.equal(new Set(bondLabels).size, bondLabels.length, "bond labels should be unique across rungs");
 });
+
+test("modified zoom shortcuts are left to the browser", () => {
+    const { system, doc } = loadApp();
+    const before = dotScales(system);
+
+    doc.dispatch("keydown", { key: "+", ctrlKey: true });
+    doc.dispatch("keydown", { key: "-", metaKey: true });
+    doc.dispatch("keydown", { key: "+", altKey: true });
+    assert.deepEqual(
+        dotScales(system).map((scale) => scale.toFixed(6)),
+        before.map((scale) => scale.toFixed(6)),
+        "Ctrl, Meta, or Alt zoom shortcuts should not change the helix zoom"
+    );
+
+    doc.dispatch("keydown", { key: "+" });
+    assert.ok(
+        dotScales(system).some((scale, index) => scale > before[index]),
+        "a plain + press should still zoom the helix"
+    );
+});
