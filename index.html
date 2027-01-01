@@ -885,6 +885,11 @@
         document.addEventListener("keydown", event => {
             if (event.key === "Escape") {
                 closeModal();
+                return;
+            }
+
+            if (state.modalOpen) {
+                return;
             }
 
             if (!event.ctrlKey && !event.metaKey && !event.altKey) {

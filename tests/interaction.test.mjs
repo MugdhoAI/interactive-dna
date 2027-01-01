@@ -500,3 +500,30 @@ test("modified zoom shortcuts are left to the browser", () => {
         "a plain + press should still zoom the helix"
     );
 });
+
+test("helix shortcuts stay inert while the information panel is open", () => {
+    const { system, modal, doc } = loadApp();
+    const dot = system.children.find((child) => child.className === "nucleotide");
+    system.dispatch("click", { target: dot });
+    assert.ok(modal.classList.contains("active"), "clicking a base should open the panel");
+    const before = dotPositions(system);
+
+    doc.dispatch("keydown", { key: "+" });
+    doc.dispatch("keydown", { key: "ArrowRight", preventDefault() {} });
+    doc.dispatch("keydown", { key: "r" });
+    assert.deepEqual(
+        dotPositions(system).map((pos) => [pos.x.toFixed(6), pos.y.toFixed(6)]),
+        before.map((pos) => [pos.x.toFixed(6), pos.y.toFixed(6)]),
+        "zoom, arrow, and reset keys should not move the helix behind the open panel"
+    );
+
+    doc.dispatch("keydown", { key: "Escape" });
+    assert.ok(!modal.classList.contains("active"), "Escape should still close the panel");
+    doc.dispatch("keydown", { key: "+" });
+    assert.ok(
+        dotPositions(system).some((pos, index) =>
+            Math.hypot(pos.x - before[index].x, pos.y - before[index].y) > 0.1
+        ),
+        "shortcuts should work again once the panel closes"
+    );
+});
