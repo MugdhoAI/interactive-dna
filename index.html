@@ -446,9 +446,10 @@
                 dot1.setAttribute("role", "button");
                 dot2.setAttribute("role", "button");
                 line.setAttribute("role", "button");
-                dot1.setAttribute("aria-label", dot1Data.name);
-                dot2.setAttribute("aria-label", dot2Data.name);
-                line.setAttribute("aria-label", template.bondName);
+                const rungName = ", rung " + (i + 1) + " of " + config.count;
+                dot1.setAttribute("aria-label", dot1Data.name + rungName);
+                dot2.setAttribute("aria-label", dot2Data.name + rungName);
+                line.setAttribute("aria-label", template.bondName + rungName);
 
                 const strand1 = document.createElement("div");
                 const strand2 = document.createElement("div");

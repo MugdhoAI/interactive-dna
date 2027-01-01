@@ -467,3 +467,16 @@ test("the viewport meta tag allows browser pinch zoom", () => {
     assert.ok(!viewport[1].includes("user-scalable=no"), "pinch zoom should not be disabled");
     assert.ok(!viewport[1].includes("maximum-scale"), "zoom should not be capped at the starting scale");
 });
+
+test("base and bond labels name their rung so repeated bases stay distinct", () => {
+    const { system } = loadApp();
+    const dots = system.children.filter((child) => child.className === "nucleotide");
+    const bonds = system.children.filter((child) => child.className === "connector");
+    const dotLabels = dots.map((dot) => dot.attributes["aria-label"]);
+    const bondLabels = bonds.map((bond) => bond.attributes["aria-label"]);
+
+    assert.ok(dotLabels.every((label) => /, rung \d+ of 35$/.test(label)), "every base label should name its rung");
+    assert.ok(bondLabels.every((label) => /, rung \d+ of 35$/.test(label)), "every bond label should name its rung");
+    assert.equal(new Set(dotLabels).size, dotLabels.length, "base labels should be unique across rungs");
+    assert.equal(new Set(bondLabels).size, bondLabels.length, "bond labels should be unique across rungs");
+});
