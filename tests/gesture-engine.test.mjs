@@ -390,3 +390,17 @@ test("mutating a locked midpoint does not corrupt the frozen measurement", () =>
     assert.equal(again.state, "locked");
     assert.equal(again.midpoint.x, frozenX, "the frozen midpoint should survive consumer mutation");
 });
+
+test("locking a hold formed at zero hand distance keeps a finite scale", () => {
+    const engine = createGestureEngine();
+    const hand = buildHand({ x: 0.5, y: 0.6, curls: POSES.open });
+    const held = engine.update([hand, hand], 0);
+    assert.equal(held.state, "held");
+    assert.equal(held.distance, 0);
+
+    engine.toggleLock();
+    const locked = engine.update([hand, hand], 33);
+    assert.equal(locked.state, "locked");
+    assert.ok(Number.isFinite(locked.scaleFactor), "scale should stay finite, got " + locked.scaleFactor);
+    assert.equal(locked.scaleFactor, 1);
+});

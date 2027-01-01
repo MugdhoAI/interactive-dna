@@ -316,7 +316,7 @@ export function createGestureEngine(options = {}) {
         return {
             distance: smoothed.distance,
             midpoint: smoothed.midpoint,
-            scaleFactor: clamp(smoothed.distance / referenceDistance, 0.5, 2)
+            scaleFactor: referenceDistance > 0 ? clamp(smoothed.distance / referenceDistance, 0.5, 2) : 1
         };
     }
 
