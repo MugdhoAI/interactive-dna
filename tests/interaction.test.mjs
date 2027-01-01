@@ -459,3 +459,11 @@ test("Pause button exposes its pressed state", () => {
     pauseBtn.dispatch("click", {});
     assert.equal(pauseBtn.attributes["aria-pressed"], "false");
 });
+
+test("the viewport meta tag allows browser pinch zoom", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    const viewport = html.match(/<meta name="viewport" content="([^"]*)">/);
+    assert.ok(viewport, "index.html should declare a viewport");
+    assert.ok(!viewport[1].includes("user-scalable=no"), "pinch zoom should not be disabled");
+    assert.ok(!viewport[1].includes("maximum-scale"), "zoom should not be capped at the starting scale");
+});
