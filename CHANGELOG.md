@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The viewport no longer disables browser pinch zoom on touch devices.
+- Base and bond labels name their rung, so repeated bases stay distinct for screen reader users.
+- Zoom shortcuts combined with Ctrl, Meta, or Alt are left to the browser.
+- Helix shortcuts stay inert while the information panel is open, and Escape still closes it.
+- Mutating a locked gesture midpoint no longer corrupts the frozen measurement.
+- Locking a hold formed at zero hand distance keeps a finite scale factor of 1.
 - Rotation now stays paused while the information panel is open, even if Resume is selected or the tab becomes visible again.
 - Arrow keys rotate the view in steps.
 - Wheel zoom now handles line based scrolling, as in Firefox.

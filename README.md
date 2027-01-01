@@ -42,9 +42,9 @@ Select a glowing point or connection to open its information panel. The panel na
 
 Rotation pauses while the information panel is open and resumes when it closes, so the helix stays still while you read.
 
-Keyboard users can focus a point or connection and press Enter or Space to open its information.
+Keyboard users can focus a point or connection and press Enter or Space to open its information. Each point and connection label names its rung, so repeated bases stay distinct for screen reader users.
 
-Press Escape to close the information panel.
+Press Escape to close the information panel. While the panel is open, the zoom, arrow key, and reset shortcuts stay inert so the helix does not move behind it. Zoom shortcuts combined with Ctrl, Meta, or Alt are left to the browser.
 
 Press R or the Reset view button to reset the camera.
 
@@ -126,7 +126,7 @@ Run all three suites with Node.js 18 or later:
 
     node --test tests/gesture-engine.test.mjs tests/gesture-wiring.test.mjs tests/interaction.test.mjs
 
-The interaction tests cover wheel zoom repainting immediately, which matters when reduced motion stops the animation loop, pinch handling, keyboard zoom and arrow key rotation, the Reset view and Pause buttons, rung numbers in the information panel, rotation pausing while the panel is open, and the helix structure of 35 rungs with two bases and one bond each. The gesture tests cover hand classification, the two hand hold, carry and scale, fist twist, double fist locking, hand loss grace, and the wiring from gesture output to the helix.
+The interaction tests cover wheel zoom repainting immediately, which matters when reduced motion stops the animation loop, pinch handling, keyboard zoom and arrow key rotation, modified zoom shortcuts staying with the browser, shortcuts staying inert while the information panel is open, the Reset view and Pause buttons, rung numbers in the information panel and in the base and bond labels, browser pinch zoom staying enabled, rotation pausing while the panel is open, and the helix structure of 35 rungs with two bases and one bond each. The gesture tests cover hand classification, the two hand hold, carry and scale, fist twist, double fist locking, hand loss grace, locked output staying safe from consumer mutation, a zero distance hold locking at scale 1, and the wiring from gesture output to the helix.
 
 ## Project status
 
