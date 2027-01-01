@@ -376,3 +376,17 @@ test("the idle output cannot be mutated by a consumer", () => {
     }, TypeError);
     assert.equal(IDLE_OUTPUT.state, "free");
 });
+
+test("mutating a locked midpoint does not corrupt the frozen measurement", () => {
+    const engine = createGestureEngine();
+    const held = feed(engine, openPair(), 0);
+    engine.toggleLock();
+    const locked = engine.update(openPair(0.15, 0.85), held.end + 33);
+    assert.equal(locked.state, "locked");
+    const frozenX = locked.midpoint.x;
+
+    locked.midpoint.x = 99;
+    const again = engine.update(openPair(0.15, 0.85), held.end + 66);
+    assert.equal(again.state, "locked");
+    assert.equal(again.midpoint.x, frozenX, "the frozen midpoint should survive consumer mutation");
+});

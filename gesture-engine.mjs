@@ -197,7 +197,7 @@ export function createGestureEngine(options = {}) {
         return {
             state,
             distance: frozen ? frozen.distance : null,
-            midpoint: frozen ? frozen.midpoint : null,
+            midpoint: frozen ? { x: frozen.midpoint.x, y: frozen.midpoint.y } : null,
             scaleFactor: frozen ? frozen.scaleFactor : 1,
             twistDelta: 0
         };
